@@ -54,9 +54,11 @@ class Stamp
      */
     public function run()
     {
-        add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp'] );    
-        add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
-        add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
+        if( ! is_user_logged_in() ){
+            add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp'] );    
+            add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
+            add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
+        }
     }
 
     /** Check whether a valid stamp and nonce are given
@@ -229,96 +231,98 @@ class Stamp
     */
     public function add_script_to_header(){
         //Adds div on top-level that is displayed each when PoW is done in order to prevent the user from clicking the submit button
-        ?>
-        <style type="text/css">
-        .rcm-loading {
-        	position: absolute;
-        	display: none;
-        	align-items: center;
-        	justify-content: center;
-        	border:1px;
-        	height: 100%;
-        	width: 100%;
-        	background: rgba(0, 0, 0, 0.4);
-        	font-size: 20;
-        	position: fixed;
-        	bottom: 0;
-        	left: 0;
-        	color: #fff;
-        	padding: 10px !important;
-        	margin: 0 auto !important;
-        	-webkit-box-sizing: border-box;
-        	-moz-box-sizing: border-box;
-        	box-sizing: border-box;
-        	z-index:9999;
-        }
-        </style>
-        <div class="rcm-loading">
-        <span id="countdown" class="countdown" ></span>
-        </div>
-        <script>
-            var stampLoaded = false;
-            function initCaptcha(){
-                jQuery.ajax({
-                    url: '<?php echo( esc_js( admin_url( 'admin-ajax.php' ) ) ); ?>',
-                    type: 'POST',
-                    data:{
-                        action: 'get_stamp'
-                    },
-                    success: function( response ){
-                        jQuery('.hashStamp').val(response.stamp);
-                        findHash();
-                    }
-                });
+        if( ! is_user_logged_in() ){
+            ?>
+            <style type="text/css">
+            .rcm-loading {
+                position: absolute;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                border:1px;
+                height: 100%;
+                width: 100%;
+                background: rgba(0, 0, 0, 0.4);
+                font-size: 20;
+                position: fixed;
+                bottom: 0;
+                left: 0;
+                color: #fff;
+                padding: 10px !important;
+                margin: 0 auto !important;
+                -webkit-box-sizing: border-box;
+                -moz-box-sizing: border-box;
+                box-sizing: border-box;
+                z-index:9999;
             }
-
-            function addStamp(e){
-                if( ! stampLoaded){
-                    stampLoaded = true;
-                    jQuery('form').each(function() {
-                        jQuery( this ).prepend(
-                            '<input type="hidden" name="action" value="check_nonce">' +
-                            '<input type="hidden" class="hashStamp" name="hashStamp" id="hashStamp" value="" />' +
-                            '<input type="hidden" name="hashDifficulty" id="hashDifficulty" value="<?php esc_attr_e( esc_js( get_option(Option::POW_DIFFICULTY) ) ); ?>" />' +
-                            '<input type="hidden" class="hashNonce" name="hashNonce" id="hashNonce" value="" />'
-                        );
-                        var hashPWFields = '';
-                        jQuery( "input[type='password']", this ).each(function() {
-                            hashPWFields += jQuery( this ).attr( 'name' )+'\n';
-                        });
-                        if( hashPWFields !== '' ){
-                            var hashPWFields = '<input type="hidden" class="hashPWFields" name="hashPWFields" id="hashPWFields" value="'+btoa(hashPWFields)+'" />';
-                            jQuery( this ).prepend(hashPWFields);
+            </style>
+            <div class="rcm-loading">
+            <span id="countdown" class="countdown" ></span>
+            </div>
+            <script>
+                var stampLoaded = false;
+                function initCaptcha(){
+                    jQuery.ajax({
+                        url: '<?php echo( esc_js( admin_url( 'admin-ajax.php' ) ) ); ?>',
+                        type: 'POST',
+                        data:{
+                            action: 'get_stamp'
+                        },
+                        success: function( response ){
+                            jQuery('.hashStamp').val(response.stamp);
+                            findHash();
                         }
                     });
-                    initCaptcha();
-                    setInterval( initCaptcha, <?php echo( esc_js( get_option( Option::POW_TIME_WINDOW ) ) ); ?> * 60000 );
                 }
-            }
-            window.addEventListener( 'load', function () {
-                document.addEventListener( 'keydown', addStamp, { once : true } );
-                document.addEventListener( 'mousemove', addStamp, { once : true } );
-                document.addEventListener( 'scroll', addStamp, { once : true } );
-                document.addEventListener( 'click', addStamp, { once : true } );
-                jQuery('form').each(function() {
-                    jQuery( this ).on('submit', function(e) {
-                        var localError = false;
-                        if( ! jQuery( '#hashNonce', this ).length > 0 ){
-                            localError = true;
-                        }else{
-                            if( jQuery( '#hashNonce', this ).val() === '' ){
-                                localError = true;
+
+                function addStamp(e){
+                    if( ! stampLoaded){
+                        stampLoaded = true;
+                        jQuery('form').each(function() {
+                            jQuery( this ).prepend(
+                                '<input type="hidden" name="action" value="check_nonce">' +
+                                '<input type="hidden" class="hashStamp" name="hashStamp" id="hashStamp" value="" />' +
+                                '<input type="hidden" name="hashDifficulty" id="hashDifficulty" value="<?php esc_attr_e( esc_js( get_option(Option::POW_DIFFICULTY) ) ); ?>" />' +
+                                '<input type="hidden" class="hashNonce" name="hashNonce" id="hashNonce" value="" />'
+                            );
+                            var hashPWFields = '';
+                            jQuery( "input[type='password']", this ).each(function() {
+                                hashPWFields += jQuery( this ).attr( 'name' )+'\n';
+                            });
+                            if( hashPWFields !== '' ){
+                                var hashPWFields = '<input type="hidden" class="hashPWFields" name="hashPWFields" id="hashPWFields" value="'+btoa(hashPWFields)+'" />';
+                                jQuery( this ).prepend(hashPWFields);
                             }
-                        }
-                        if( localError ){
-                            e.preventDefault();
-                            alert('<?php echo( esc_js( __( 'You have clicked pretty fast. Please try again, to proof beeing a Human!', 'recaptcha-gdpr-compliant' ) ) ); ?>');
-                        }
-                    } );
-                });
-            } );
-        </script>
-        <?php
+                        });
+                        initCaptcha();
+                        setInterval( initCaptcha, <?php echo( esc_js( get_option( Option::POW_TIME_WINDOW ) ) ); ?> * 60000 );
+                    }
+                }
+                window.addEventListener( 'load', function () {
+                    document.addEventListener( 'keydown', addStamp, { once : true } );
+                    document.addEventListener( 'mousemove', addStamp, { once : true } );
+                    document.addEventListener( 'scroll', addStamp, { once : true } );
+                    document.addEventListener( 'click', addStamp, { once : true } );
+                    jQuery('form').each(function() {
+                        jQuery( this ).on('submit', function(e) {
+                            var localError = false;
+                            if( ! jQuery( '#hashNonce', this ).length > 0 ){
+                                localError = true;
+                            }else{
+                                if( jQuery( '#hashNonce', this ).val() === '' ){
+                                    localError = true;
+                                }
+                            }
+                            if( localError ){
+                                e.preventDefault();
+                                alert('<?php echo( esc_js( __( 'You have clicked pretty fast. Please try again, to proof beeing a Human!', 'recaptcha-gdpr-compliant' ) ) ); ?>');
+                            }
+                        } );
+                    });
+                } );
+            </script>
+            <?php
+        }
     }
 
     /** Initialize the shortcode to let CF7 know about Captcha.
