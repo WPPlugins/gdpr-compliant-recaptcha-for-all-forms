@@ -37,7 +37,7 @@ class Stamp
         add_action( 'init', [ $this, 'run' ] );
         add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
         if( get_option( Option::POW_BLOCK_LOGIN ) ){
-            add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
+            add_action( 'login_head', [ $this, 'add_script_to_login_header' ], 10 );
             add_action( 'wp_signon', [ $this, 'check_submit'], 1, 1 );
             add_action( 'wp_authenticate_user', [ $this, 'check_submit'], 1, 1 );
             add_action( 'check_passwords',[ $this, 'check_submit' ], 1, 1 );
@@ -72,6 +72,11 @@ class Stamp
 
                 // Process the spam check
                 if ( ! ( isset( $_POST[ 'hashStamp' ] ) && isset( $_POST[ 'hashNonce' ]) && $this->check_stamp() ) ){
+                    $this->plugin_spam = true;
+                }
+
+                // Process the spam simulation
+                if ( get_option( Option::POW_SIMULATE_SPAM ) ){
                     $this->plugin_spam = true;
                 }
 
@@ -225,6 +230,37 @@ class Stamp
         }
     }
 
+    /** Adding a special script to the login header to ensure, that after a logout the login the submit-button to login is not clickt to fast
+     * 
+    */
+    public function add_script_to_login_header(){
+        if( ! is_user_logged_in() ){
+            ?>
+            <script>
+                window.addEventListener( 'load', function () {
+                    jQuery('form').each(function() {
+                        jQuery( this ).on('submit', function(e) {
+                            var localError = false;
+                            if( ! jQuery( '#hashNonce', this ).length > 0 ){
+                                localError = true;
+                            }else{
+                                if( jQuery( '#hashNonce', this ).val() === '' ){
+                                    localError = true;
+                                }
+                            }
+                            if( localError ){
+                                e.preventDefault();
+                                alert('<?php echo( esc_js( __( 'You have clicked pretty fast. Please try again, to proof beeing a Human!', 'recaptcha-gdpr-compliant' ) ) ); ?>');
+                            }
+                        } );
+                    });
+                } );
+            </script>
+            <?php
+            $this->add_script_to_header();
+        }
+    }
+
     /** Adding a script to the header of each page. 
      * It is not enqeued as within the script domain related variables 
      * from backend have to be set dynamically
@@ -303,22 +339,6 @@ class Stamp
                     document.addEventListener( 'mousemove', addStamp, { once : true } );
                     document.addEventListener( 'scroll', addStamp, { once : true } );
                     document.addEventListener( 'click', addStamp, { once : true } );
-                    jQuery('form').each(function() {
-                        jQuery( this ).on('submit', function(e) {
-                            var localError = false;
-                            if( ! jQuery( '#hashNonce', this ).length > 0 ){
-                                localError = true;
-                            }else{
-                                if( jQuery( '#hashNonce', this ).val() === '' ){
-                                    localError = true;
-                                }
-                            }
-                            if( localError ){
-                                e.preventDefault();
-                                alert('<?php echo( esc_js( __( 'You have clicked pretty fast. Please try again, to proof beeing a Human!', 'recaptcha-gdpr-compliant' ) ) ); ?>');
-                            }
-                        } );
-                    });
                 } );
             </script>
             <?php

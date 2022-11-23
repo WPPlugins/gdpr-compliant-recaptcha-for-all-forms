@@ -79,6 +79,9 @@ class Option
     /** @var string */
     const POW_FLAG_TAGS = self::PREFIX . 'pow_flag_tags';
 
+    /** @var bool */
+    const POW_SIMULATE_SPAM = self::PREFIX . 'pow_simulate_spam';
+
     /** @var string */
     const POW_MESSAGE_HEADS = self::PREFIX . 'pow_message_heads';
 

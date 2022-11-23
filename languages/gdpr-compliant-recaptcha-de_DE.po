@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"POT-Creation-Date: 2022-11-15 22:19+0100\n"
-"PO-Revision-Date: 2022-11-15 22:19+0100\n"
+"POT-Creation-Date: 2022-11-23 08:54+0100\n"
+"PO-Revision-Date: 2022-11-23 08:57+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "Language: de\n"
@@ -301,10 +301,26 @@ msgstr ""
 "nordwig@programmiere.de', Nachricht':'Hallo', 'spam_filter':'spam'}<br>"
 
 #: includes/class-settings-menu.php:140
+msgid "Simulate spam messages"
+msgstr "Spam-Nachrichten speichern"
+
+#: includes/class-settings-menu.php:143
+msgid ""
+"Yes<br> If checked, each incoming submission shall be treadted as spam. This "
+"option can be used in order to test whether the flagging of a spam message "
+"works as desired. <br><strong>Do not forget to uncheck this option, as soon "
+"as your testing is done</strong>"
+msgstr ""
+"Ja<br> Wird diese Option gewählt, wird jedes abgesendete Formular als Spam "
+"klassifiziert. Diese Option kann dazu verwendet werden, um die Flagging-"
+"Einstellungen für Spam zu testen. <br><strong>Achtung: Nicht vergessen die "
+"Option nach dem Testen abzuwählen</strong>"
+
+#: includes/class-settings-menu.php:147
 msgid "Subject fields"
 msgstr "Betreffzeile"
 
-#: includes/class-settings-menu.php:143
+#: includes/class-settings-menu.php:150
 #, php-format
 msgid ""
 "<br>Custom the subject fields for your different forms, in order to see "
@@ -345,11 +361,11 @@ msgstr ""
 "und entnehmen Sie den jeweiligen technischen Nmen ohne Apostroph</li>\n"
 "</ol>"
 
-#: includes/class-settings-menu.php:156
+#: includes/class-settings-menu.php:163
 msgid "Apply for WordPress-Login"
 msgstr "Für WordPress-Login verwenden"
 
-#: includes/class-settings-menu.php:159
+#: includes/class-settings-menu.php:166
 msgid ""
 "Yes<br> \n"
 "                        <strong>Beware</strong>: For every plugin that is "
@@ -366,11 +382,11 @@ msgstr ""
 "müssen. (z.B. durch Löschen der Plugin-Dateien aus dem Plugin-Ordner)<br>\n"
 "Denn, wenn etwas schief geht blockt das Plugin den Login-Bereich"
 
-#: includes/class-settings-menu.php:164
+#: includes/class-settings-menu.php:171
 msgid "Salt"
 msgstr "Salt"
 
-#: includes/class-settings-menu.php:167
+#: includes/class-settings-menu.php:174
 msgid ""
 "<br>Set this to a random string in order to give some unknown salt into the "
 "puzzle. It increases security, as it can't be guessed from client-side\n"
@@ -383,11 +399,11 @@ msgstr ""
 "<br>Der bereits eingefügte Standardwert, wird als Hash-Wert vom "
 "Installationszeitpunkt eingefügt"
 
-#: includes/class-settings-menu.php:171
+#: includes/class-settings-menu.php:178
 msgid "Directory for used puzzles"
 msgstr "Datei für bereits verwendete Puzzle (darf nicht leer sein)"
 
-#: includes/class-settings-menu.php:174
+#: includes/class-settings-menu.php:181
 msgid ""
 "<br>\n"
 "                                                        <ol>\n"
@@ -416,22 +432,22 @@ msgstr ""
 "<li>Nach 1000 Einträgen wird die Datei geleert </li>\n"
 "</ol>"
 
-#: includes/class-settings-menu.php:185
+#: includes/class-settings-menu.php:192
 msgid "Time Window"
 msgstr "Zeitfenster"
 
-#: includes/class-settings-menu.php:188
+#: includes/class-settings-menu.php:195
 msgid ""
 "<br>The time a hash-puzzle is valid and has to be computed and solved anew"
 msgstr ""
 "<br>Die Zeit, die Hash-Puzzle gültig ist und nach der es neu erstellt und "
 "berechnet werden muss"
 
-#: includes/class-settings-menu.php:190
+#: includes/class-settings-menu.php:197
 msgid "Difficulty"
 msgstr "Schwierigkeit"
 
-#: includes/class-settings-menu.php:193
+#: includes/class-settings-menu.php:200
 msgid ""
 "<br>Set this to control the amount of computing power required to solve the "
 "hash-puzzle<br>\n"
@@ -475,15 +491,15 @@ msgstr ""
 "<li>Schwierigkeit 29-32: 100,000,000</li>\n"
 "</ol>"
 
-#: includes/class-settings-menu.php:224 includes/class-settings-menu.php:257
+#: includes/class-settings-menu.php:231 includes/class-settings-menu.php:264
 msgid "ReCaptcha GDPR Compliant"
 msgstr "ReCaptcha DSGVO-konform"
 
-#: includes/class-settings-menu.php:247 includes/class-settings-menu.php:443
+#: includes/class-settings-menu.php:254 includes/class-settings-menu.php:448
 msgid "Settings"
 msgstr "Einstellungen"
 
-#: includes/class-settings-menu.php:280
+#: includes/class-settings-menu.php:287
 msgid ""
 "Congratualations! If you see this page, the installation is finished and the "
 "plugin should block all spam right now!\n"
@@ -491,8 +507,8 @@ msgid ""
 "                                <li>If you face any problems or bugs, please "
 "give me a note in the support forum and I will fix them asap.</li>\n"
 "                                <li>If you are happy with this plugin, "
-"please rate it <a href=\"https://wordpress.org/support/plugin/cf7-recaptcha-"
-"mine/reviews/#new-post\">here</a>.</li>\n"
+"please rate it <a href=\"https://wordpress.org/support/plugin/gdpr-compliant-"
+"recaptcha-for-all-forms/reviews/#new-post\">here</a>.</li>\n"
 "                                </ol>\n"
 "                                "
 msgstr ""
@@ -507,11 +523,11 @@ msgstr ""
 "forms/reviews/#new-post\">hier</a></li>\n"
 "</ol> "
 
-#: includes/class-settings-menu.php:412
+#: includes/class-settings-menu.php:417
 msgid "Settings saved!"
 msgstr "Einstellungen gespeichert!"
 
-#: includes/class-stamp.php:314
+#: includes/class-stamp.php:318
 msgid ""
 "You have clicked pretty fast. Please try again, to proof beeing a Human!"
 msgstr ""

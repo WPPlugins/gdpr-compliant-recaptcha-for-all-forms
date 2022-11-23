@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.1
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -12,6 +12,9 @@ Donate link: https://paypal.me/MatthiasNordwig
 Protects all forms and logins against spam and brute-force. Invisible and GDPR-compliant.
 
 == Description ==
+
+[youtube https://youtu.be/l2TUKj0sfz4]
+
 Protect all your forms and logins against spam and brute-force attacks. The plugin is invisible and compliant to GDPR (RGPD, DSGVO)
 
 = Key features =

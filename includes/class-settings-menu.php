@@ -137,6 +137,13 @@ class Settings_Menu
                             {'name': 'Matthias Nordwig', 'email':'matthias.nordwig@programmiere.de', 'message':'Hi there', 'spam_filter':'spam'}<br>",
                             'gdpr-compliant-recaptcha-for-all-forms' )
                         ),
+            Option::POW_SIMULATE_SPAM => new Option( __( 'Simulate spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                        Option::BOOL,
+                        false,
+                        __("Yes<br> If checked, each incoming submission is treated as spam. This option can be used in order to test whether the flagging of a spam message works as desired. <br><strong>Do not forget to uncheck this option, as soon as your testing is done</strong>",
+                        'gdpr-compliant-recaptcha-for-all-forms'
+                        )
+                    ),
             Option::POW_MESSAGE_HEADS => new Option( __( 'Subject fields', 'gdpr-compliant-recaptcha-for-all-forms' ),
                         Option::TEXT,
                         "",
