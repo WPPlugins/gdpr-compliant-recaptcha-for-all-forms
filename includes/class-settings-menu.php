@@ -54,25 +54,22 @@ class Settings_Menu
             Option::POW_SAVE_SPAM => new Option( __( 'Save spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                             Option::BOOL,
                                             true,
-                                            sprintf(__( "Yes<br>
-                                                If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM )
+                                            sprintf(__( "If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM )
                                         ),
             Option::POW_SAVE_CLEAN => new Option( __( 'Save clean messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                         Option::BOOL,
                                         true,
-                                        sprintf(__( "Yes<br>
-                                        If you want to store your clean messages to the databse. You can see your saved clean messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES )
+                                        sprintf(__( "If you want to store your clean messages to the databse. You can see your saved clean messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES )
                                     ),
             Option::POW_BLOCK => new Option( __( 'Block spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                                 Option::BOOL,
                                                 true,
-                                                __( "Yes", 'gdpr-compliant-recaptcha-for-all-forms' )
+                                                __( "If you want to block spam. If you want to flag spam, usually you will not block spam", 'gdpr-compliant-recaptcha-for-all-forms' )
                                             ),
             Option::POW_CF7 => new Option( __( 'Contcat Form 7 support', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                     Option::BOOL,
                                     true,
-                                    __( "Yes<br>
-                                    When spam is identified, the contact form 7 processing is applied for a better contact form 7 integration<br>
+                                    __( "When spam is identified, the contact form 7 processing is applied for a better contact form 7 integration<br>
                                     If you use contact form 7, this option is recommended<br>
                                     Does not affect messages that are not submitted via contact form 7",
                                     'gdpr-compliant-recaptcha-for-all-forms'
@@ -81,8 +78,7 @@ class Settings_Menu
             Option::POW_FLAG_SPAM => new Option( __( 'Flag spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                     Option::BOOL,
                                     false,
-                                    __("Yes<br>
-                                    If you just want to flag spam messages in a specific field or by creating a new field instead of blocking them<br>
+                                    __("If you just want to flag spam messages in a specific field or by creating a new field instead of blocking them<br>
                                     In this case you should disable 'Block spam'<br>
                                     This could be useful for example, if your message are routed to your mail-adress and you still want to get all mails, <br>
                                     but spam messages shall be flagged respectively and you use your mail programm to order the flagged mails into a spam folder",
@@ -92,8 +88,7 @@ class Settings_Menu
             Option::POW_FLAG_SAVE => new Option( __( 'Save spam messages with flag', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                 Option::BOOL,
                                 true,
-                                __("Yes<br>
-                                Indicates whether spam messages shall be saved with, or without flag<br>
+                                __("Indicates whether spam messages shall be saved with, or without flag<br>
                                 For testing whether the flagging works as desired, it may be usefull do save the messages with flags",
                                 'gdpr-compliant-recaptcha-for-all-forms'
                                 )
@@ -140,7 +135,7 @@ class Settings_Menu
             Option::POW_SIMULATE_SPAM => new Option( __( 'Simulate spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                         Option::BOOL,
                         false,
-                        __("Yes<br> If checked, each incoming submission is treated as spam. This option can be used in order to test whether the flagging of a spam message works as desired. <br><strong>Do not forget to uncheck this option, as soon as your testing is done</strong>",
+                        __("If checked, each incoming submission is treated as spam. This option can be used in order to test whether the flagging of a spam message works as desired. <br><strong>Do not forget to uncheck this option, as soon as your testing is done</strong>",
                         'gdpr-compliant-recaptcha-for-all-forms'
                         )
                     ),
@@ -163,8 +158,7 @@ class Settings_Menu
             Option::POW_BLOCK_LOGIN => new Option( __( 'Apply for WordPress-Login', 'gdpr-compliant-recaptcha-for-all-forms' ),
                     Option::BOOL,
                     false,
-                    __( "Yes<br> 
-                        <strong>Beware</strong>: For every plugin that is securing the WP login I recommend to use this only,<br>
+                    __( "<strong>Beware</strong>: For every plugin that is securing the WP login I recommend to use this only,<br>
                         if you know how to switch it off without login. (i.e. by deleting the plugin files from your plugin directory)<br>
                         Because, if anything goes wrong the plugin will block your login", 'gdpr-compliant-recaptcha-for-all-forms' )
             ),
@@ -347,6 +341,7 @@ class Settings_Menu
             'br' => array(),
             'ol' => array(),
             'li' => array(),
+            'strong' => array(),
             'a' => array(
                 'href' => array(),
                 'title' => array()
@@ -357,21 +352,33 @@ class Settings_Menu
             ?>
             <div class="recaptchaOptionright">
                 <input type="number" name="<?php esc_attr_e( $key ); ?>" class="regular-text" id="<?php esc_attr_e( $key ); ?>" value="<?php esc_attr_e( $val ); ?>" />
-                <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
+                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                </div>
             </div>
             <?php
         } else if ( $type === Option::STRING ) {
             ?>
             <div class="recaptchaOptionright">
                 <input type="text" name="<?php esc_attr_e( $key ) ?>" class="regular-text" id="<?php esc_attr_e( $key ) ?>" value="<?php esc_attr_e( $val ) ?>" />
-                <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
+                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                </div>
             </div>
             <?php
         } else if ( $type === Option::TEXT ) {
             ?>
             <div class="recaptchaOptionright">
                 <textarea name="<?php esc_attr_e( $key ); ?>" class="regular-text" id="<?php esc_attr_e( $key ); ?>" ><?php esc_html_e( $val ); ?></textarea>
-                <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
+                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                </div>
             </div>
             <?php
         } else if ( $type === Option::BOOL ){
@@ -382,7 +389,11 @@ class Settings_Menu
             ?>
             <div class="recaptchaOptionright">
                 <input type="checkbox" name="<?php esc_attr_e( $key ); ?>" id="<?php esc_attr_e( $key ); ?>" <?php esc_attr_e( $val ); ?>/>
-                <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
+                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
+                </div>
             </div>
             <?php
         }
@@ -447,16 +458,25 @@ class Settings_Menu
         <div class="recaptchaWrap">
             <h1><?php esc_html_e($this->plugin_name.' - '.__( 'Settings', 'gdpr-compliant-recaptcha-for-all-forms' ) ) ?>
             </h1>
-            <form method="post" action="<?php esc_attr_e( Option::PAGE_QUERY ); ?>">
-                <?php
-                settings_fields( Option::PREFIX . 'header_section' );
-                do_settings_sections( Option::PREFIX . 'options' );
-                ?>
-                <input type="hidden" name="<?php esc_html_e(self::RCM_ACTION); ?>" value="<?php esc_attr_e(self::UPDATE); ?>">
-                <?php
-                submit_button();
-                ?>
-            </form>
+            <table>
+                <tr>
+                    <td>
+                        <form method="post" action="<?php esc_attr_e( Option::PAGE_QUERY ); ?>">
+                            <?php
+                            settings_fields( Option::PREFIX . 'header_section' );
+                            do_settings_sections( Option::PREFIX . 'options' );
+                            ?>
+                            <input type="hidden" name="<?php esc_html_e(self::RCM_ACTION); ?>" value="<?php esc_attr_e(self::UPDATE); ?>">
+                            <?php
+                            submit_button();
+                            ?>
+                        </form>
+                    </td>
+                    <td class="hilfe_dialog">
+                        test
+                    </td>
+                </tr>
+            </table>
         </div>
         <?php
     }

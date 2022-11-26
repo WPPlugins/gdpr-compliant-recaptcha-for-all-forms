@@ -17,10 +17,7 @@
     min-height: 45px;
     display: flex;
     align-items: center;
-}
-.recaptchaOptionLeft{
     width: 80%;
-    float: left;
 }
 
 .recaptchaWrap{
@@ -30,4 +27,33 @@
 
 .notice-success{
     text-align: center;
+}
+
+.hilfe_dialog{
+    position: absolute;
+    padding: 20px;
+    background-color: rgba(250, 250, 200);
+    border-radius: 8px;
+    box-shadow: 8px 8px 16px rgba(0, 0, 0, 0.1);
+    Display: None;
+    transition: opacity 300ms ease-in-out;
+    z-index: 9999;
+}
+
+.hilfe_link{
+    text-decoration: none;
+    font-weight: bold;
+    cursor: help;
+}
+
+.schliessen_button{
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    text-decoration: none;
+    color: red;
+    font-weight: bold;
+    font-size: 18px;
+    line-height: 18px;
+    cursor: pointer;
 }

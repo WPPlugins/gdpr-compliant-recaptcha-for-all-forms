@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.1
-Stable tag: 1.0.2
+Stable tag: 1.1.0
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -15,7 +15,8 @@ Protects all forms and logins against spam and brute-force. Invisible and GDPR-c
 
 [youtube https://youtu.be/l2TUKj0sfz4]
 
-Protect all your forms and logins against spam and brute-force attacks. The plugin is invisible and compliant to GDPR (RGPD, DSGVO)
+Protect all your forms and logins against spam and brute-force attacks. The plugin is invisible and compliant to GDPR (RGPD, DSGVO). 
+It has a lot of options on the one hand and comes with a well balanced default configuration. Thus it starts working very well, as soon as it is activated.
 
 = Key features =
 * Blocks spam on all(!) public forms, comments and logins
@@ -73,13 +74,8 @@ I hope you enjoy using the plugin! If you are happy with it, I would be glad to 
 = How to disable this plugin? =
 Use standard WordPress plugins page for deactivation and deletion of the plugin
 
-== Upgrade Notice ==
-= 2.0 =
-* No more tags need to be added to CF7 editor anymore
-* The whole plugin is for free now
-* Ads on the forms are removed now
-* The settings page can be used for free
-
 == Changelog ==
-= 1.0 =
+= 1.1.0 =
+Settings menu beatified
+= 1.0.0 =
 New: GDPR-compliant ReCaptcha for all forms has been released!
