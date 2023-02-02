@@ -45,7 +45,6 @@ class Message_Page
     {
         add_action( 'admin_init', [ $this, 'admin_init'] );
         add_action( 'admin_menu', [ $this, 'admin_menu'] );
-        add_action( 'admin_enqueue_scripts', [ $this, 'my_plugin_admin_assets' ] );
     }
 
     /** Initialize the admin area*/
@@ -99,11 +98,6 @@ class Message_Page
             [ $this, 'trash_page' ],
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles' ] );
-    }
-
-    /**Include Javascript for admin area of the plugin*/
-    public function my_plugin_admin_assets() {
-        wp_enqueue_script( 'messagePage', plugins_url( '/scripts/message-page.js', __DIR__ ), [], '1.0.0', true );
     }
 
     /**Add style only for message page */
