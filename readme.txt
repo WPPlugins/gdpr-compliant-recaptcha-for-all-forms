@@ -2,8 +2,8 @@
 Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
-Tested up to: 6.1
-Stable tag: 1.2.0
+Tested up to: 6.2
+Stable tag: 1.2.1
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -75,6 +75,8 @@ I hope you enjoy using the plugin! If you are happy with it, I would be glad to 
 Use standard WordPress plugins page for deactivation and deletion of the plugin
 
 == Changelog ==
+= 1.2.1 =
+Erroneous behaviour of the inbox with renamed Wordpress-table-prefixes fixed
 = 1.1.1 =
 Empty JavaScript file deleted and not loaded anymore, to avoid loading the file uneccesary in the admin menu
 = 1.1.0 =

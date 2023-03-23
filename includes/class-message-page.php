@@ -632,8 +632,8 @@ class Message_Page
                     SELECT COUNT(*) as count
                     FROM(
                         SELECT DISTINCT rgm.rgm_id
-                        FROM wp_recaptcha_gdpr_message_rgm rgm
-                        JOIN wp_recaptcha_gdpr_details_rgd rgd
+                        FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm
+                        JOIN " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
                         ON rgm.rgm_id = rgd.rgm_id
                         WHERE rgm.rgm_type = %s
                         AND ( rgd.rgd_attribute LIKE CONCAT('%',%s,'%')
@@ -658,8 +658,8 @@ class Message_Page
         // Anfrage ausführen
         $results = $wpdb->get_results(
             $wpdb->prepare( "SELECT DISTINCT rgm.*
-                            FROM wp_recaptcha_gdpr_message_rgm rgm
-                            JOIN wp_recaptcha_gdpr_details_rgd rgd
+                            FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm
+                            JOIN " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
                               ON rgm.rgm_id = rgd.rgm_id
                             WHERE rgm.rgm_type = %s
                               AND ( rgd.rgd_attribute LIKE CONCAT('%',%s,'%')
@@ -679,8 +679,8 @@ class Message_Page
         // Anfrage ausführen
         $results = $wpdb->get_results(
             $wpdb->prepare( "SELECT rgd.*
-                            FROM wp_recaptcha_gdpr_details_rgd rgd
-                            JOIN wp_recaptcha_gdpr_message_rgm rgm
+                            FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
+                            JOIN " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm
                               ON rgm.rgm_id = rgd.rgm_id
                             WHERE rgd.rgm_id = %d
                               AND rgm.rgm_type = %d
@@ -733,7 +733,7 @@ class Message_Page
 
             // Anfrage ausführen
             $wpdb->query(
-                $wpdb->prepare("DELETE FROM wp_recaptcha_gdpr_message_rgm
+                $wpdb->prepare("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
                                 WHERE rgm_id = %d
                                   AND rgm_type = %d
                             ", $message_id, $message_type
@@ -742,7 +742,7 @@ class Message_Page
 
             // Anfrage ausführen
             $wpdb->query(
-                $wpdb->prepare( "DELETE FROM wp_recaptcha_gdpr_details_rgd
+                $wpdb->prepare( "DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd
                                 WHERE rgm_id = %d
                             ", $message_id
                 )
@@ -797,7 +797,7 @@ class Message_Page
             $message_id = filter_var( $message[ 'messsageID' ], FILTER_VALIDATE_INT );
 
             $wpdb->query(
-                $wpdb->prepare( "UPDATE wp_recaptcha_gdpr_message_rgm
+                $wpdb->prepare( "UPDATE " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
                                 SET rgm_type = %d
                                 WHERE rgm_id = %d
                                   AND rgm_type = %d

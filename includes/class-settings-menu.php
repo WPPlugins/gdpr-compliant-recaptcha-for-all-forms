@@ -98,7 +98,7 @@ class Settings_Menu
                                 Option::BOOL,
                                 true,
                                 __("Indicates whether spam messages shall be saved with, or without flag<br>
-                                For testing whether the flagging works as desired, it may be usefull do save the messages with flags",
+                                For testing whether the flagging works as desired, it may be usefull to save the messages with flags",
                                 'gdpr-compliant-recaptcha-for-all-forms'
                                 )
                             ),

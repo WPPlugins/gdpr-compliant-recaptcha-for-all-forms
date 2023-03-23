@@ -80,7 +80,7 @@ class Stamp
                     $this->plugin_spam = true;
                 }
 
-                // If message shall be saved bevor flagging
+                // If message shall be saved before flagging
                 if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
                     || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
                 ){

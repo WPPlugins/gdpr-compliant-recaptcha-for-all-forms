@@ -2,8 +2,8 @@
 
 namespace VENDOR\RECAPTCHA_GDPR_COMPLIANT;
 
-if (!defined('WP_UNINSTALL_PLUGIN')) {
-    die('Are you ok?');
+if ( ! defined('WP_UNINSTALL_PLUGIN' ) ) {
+    die( 'Are you ok?' );
 }
 
 /** Class Uninstall
@@ -16,15 +16,15 @@ class Uninstall
      */
     public static function run()
     {
-        require_once dirname(__FILE__) . '/includes/class-option.php';
+        require_once dirname( __FILE__ ) . '/includes/class-option.php';
 
         $constants = (new \ReflectionClass(Option::class))->getConstants();
 
-        foreach ($constants as $constant) {
-            $constPrefix = substr($constant, 0, strlen(Option::PREFIX));
+        foreach ( $constants as $constant ) {
+            $constPrefix = substr( $constant, 0, strlen( Option::PREFIX ) );
 
-            if ($constPrefix === Option::PREFIX) {
-                delete_option($constant);
+            if ( $constPrefix === Option::PREFIX ) {
+                delete_option( $constant );
             }
         }
 
@@ -38,7 +38,7 @@ class Uninstall
 
             $results = $wpdb->query( "
                     DROP TABLE ".$wpdb->prefix."recaptcha_gdpr_message_rgm;
-            ");
+            " );
 
         }
 
@@ -49,10 +49,8 @@ class Uninstall
 
             $results = $wpdb->query( "
                 DROP TABLE ".$wpdb->prefix."recaptcha_gdpr_details_rgd;
-            ");
-
+            " );
         }
-
     }
 }
 
