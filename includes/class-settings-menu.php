@@ -287,7 +287,7 @@ class Settings_Menu
             'section_class' => 'recaptchaSectionInner',
         ];
         add_settings_section( Option::PREFIX . 'header_section', 
-                            __( 'Congratualations! If you see this page, the installation is finished and the plugin should block all spam right now!
+                            __( 'Congratualations! If you see this page, the installation is finished and the plugin should block all spam right now! Do not forget, that the plugin is not working in your browser, as long as you are logged in with it. If you want to test the plugin (i.e. sending a form) you need to do so, in a separate browser session (i.e. log-off, or new browser-tab with a new session).
                                 <ol>
                                 <li>If you face any problems or bugs, please give me a note in the support forum and I will fix them asap.</li>
                                 <li>If you are happy with this plugin, please rate it <a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">here</a>.</li>

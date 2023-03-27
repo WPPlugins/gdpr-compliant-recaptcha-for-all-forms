@@ -306,7 +306,11 @@ class Stamp
                         return response.json();
                     })
                     .then(function (response) {
-                        document.querySelector('.hashStamp').value = response.stamp;
+                        let stampFields = document.querySelectorAll('.hashStamp');
+
+                        stampFields.forEach(function(stampField, index) {
+                            stampField.value = response.stamp;
+                        });
                         findHash();
                     });
 
@@ -328,14 +332,15 @@ class Stamp
                             hashStampInput.type = 'hidden';
                             hashStampInput.classList.add('hashStamp');
                             hashStampInput.name = 'hashStamp';
-                            hashStampInput.id = 'hashStamp';
+                            //hashStampInput.id = 'hashStamp';
                             hashStampInput.value = '';
                             form.prepend(hashStampInput);
 
                             let hashDifficultyInput = document.createElement('input');
                             hashDifficultyInput.type = 'hidden';
+                            hashDifficultyInput.classList.add('hashDifficulty');
                             hashDifficultyInput.name = 'hashDifficulty';
-                            hashDifficultyInput.id = 'hashDifficulty';
+                            //hashDifficultyInput.id = 'hashDifficulty';
                             hashDifficultyInput.value = '<?php esc_attr_e( esc_js( get_option(Option::POW_DIFFICULTY) ) ); ?>';
                             form.prepend(hashDifficultyInput);
 
@@ -343,7 +348,7 @@ class Stamp
                             hashNonceInput.type = 'hidden';
                             hashNonceInput.classList.add('hashNonce');
                             hashNonceInput.name = 'hashNonce';
-                            hashNonceInput.id = 'hashNonce';
+                            //hashNonceInput.id = 'hashNonce';
                             hashNonceInput.value = '';
                             form.prepend(hashNonceInput);
 
@@ -358,7 +363,7 @@ class Stamp
                                 hashPWFieldsInput.type = 'hidden';
                                 hashPWFieldsInput.classList.add('hashPWFields');
                                 hashPWFieldsInput.name = 'hashPWFields';
-                                hashPWFieldsInput.id = 'hashPWFields';
+                                //hashPWFieldsInput.id = 'hashPWFields';
                                 hashPWFieldsInput.value = btoa(hashPWFields);
                                 form.prepend(hashPWFieldsInput);
                             }

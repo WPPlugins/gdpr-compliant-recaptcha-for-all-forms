@@ -117,16 +117,19 @@ function hashFunc( x ) {
 }
 
 function setFormData( x, y ) {
-  var z = document.getElementById( x );
+  //var z = document.getElementById( x );
+  var z = document.querySelector( x );
   if( z ) {
     z.value = y;
   }
 }
 
 function getFormData( x ) {
-  var z = document.getElementById( x );
-  if( z ){
-    return z.value;
+  //var z = document.getElementById( x );
+  var field = document.querySelector( x );
+  //var z = document.querySelector( x );
+  if( field ){
+    return field.value;
   }else{
     return '';
   }
@@ -216,11 +219,12 @@ function sleep( ms ) {
 // Iterate through as many nonces as it takes to find one that gives us a solution hash at the target difficulty.
 async function findHash() {
   document.querySelector('.rcm-loading').style.display = 'flex';
-  var hashStamp = getFormData( 'hashStamp' );
-  var hashDifficulty = getFormData( 'hashDifficulty' );
+  var hashStamp = getFormData( '.hashStamp' );
+  var hashDifficulty = getFormData( '.hashDifficulty' );
 
   // Check to see if we already found a solution.
-  var formNonce = getFormData( 'hashNonce' );
+  var formNonce = getFormData( '.hashNonce' );
+  
   if ( formNonce && checkNonce( hashDifficulty, hashStamp, formNonce ) ) {
 
     // We have a valid nonce; enable the form submit button
@@ -234,14 +238,18 @@ async function findHash() {
     nonce++;
     if ( nonce % 10000 == 0 ) {
       let remaining = Math.round( ( Math.pow( 2, hashDifficulty ) - nonce ) / 10000 );
-      document.getElementById( 'countdown' ).innerHTML = ' Processing. Please wait.';
+      document.querySelector( '.countdown' ).innerHTML = ' Processing. Please wait.';
 
       // Don't peg the CPU and prevent the browser from rendering these updates
       await sleep( 100 );
     }
   }
 
-  document.querySelector('.hashNonce').value = nonce;
+  let hashFields = document.querySelectorAll('.hashNonce');
+
+  hashFields.forEach(function(field, index) {
+    field.value = nonce;
+  });
 
   // We have a valid nonce; enable the form submit button
   document.querySelector('.countdown').innerHTML = '';
