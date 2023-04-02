@@ -18,6 +18,22 @@ class Uninstall
     {
         require_once dirname( __FILE__ ) . '/includes/class-option.php';
 
+        //Wenn erneute Aktivierung
+        $data = array(
+            'grp_long_id' => get_option( Option::POW_KEY ),
+            'grp_state' => 'deleted',
+            'grp_current_version' => get_option( Option::POW_VERSION ),
+            'grp_reason_long' => '',
+            'grp_reason_short' => '',
+        );
+        $options = array(
+            'body' => http_build_query($data),
+            'headers' => array(
+                'Content-Type' => 'application/x-www-form-urlencoded'
+            )
+        );
+        $response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/update.php', $options);
+
         $constants = (new \ReflectionClass(Option::class))->getConstants();
 
         foreach ( $constants as $constant ) {

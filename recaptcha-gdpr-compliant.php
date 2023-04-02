@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 1.4
+	 * Version: 1.4.1
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -62,7 +62,9 @@
 		 */
 		private function __construct()
 		{
-			add_action( 'activated_plugin', [ $this, 'activated'] );
+			add_action( 'admin_init', [ $this, 'gdpr_compliant_recaptcha_state_assets'], 10, 1 );
+			add_action( 'activated_plugin', [ $this, 'activated' ] );
+			add_action( 'upgrader_process_complete', [ $this, 'gdpr_compliant_recaptcha_upgrade_complete' ], 10, 2 );
 			$this->instance_message_page = new Message_Page();
 			$this->instance_stamp = new Stamp();
 			$this->instance_settings_menu = new Settings_Menu();
@@ -71,6 +73,73 @@
 
 		function localization() {
 			load_plugin_textdomain( 'gdpr-compliant-recaptcha-for-all-forms', false, basename( dirname( __FILE__ ) ) . '/languages' );
+		}
+
+		/**Update version */
+		function gdpr_compliant_recaptcha_upgrade_complete( $upgrader_object, $options ) {
+			$current_user = wp_get_current_user();
+			$plugin_name = 'gdpr-compliant-recaptcha-for-all-forms/recaptcha-gdpr-compliant.php';
+			
+			// Check if the upgrade process was for our plugin
+			if ( isset( $options['action'] ) && $options['action'] === 'update' && isset( $options['type'] ) && $options['type'] === 'plugin' && isset( $options['plugins'] ) ) {
+				$test='';
+				foreach ( $options['plugins'] as $plugin ) {
+					if ( $plugin === $plugin_name ) {
+						if ( ! get_option( Option::POW_KEY ) ){
+							$plugin_version =  get_plugin_data( __FILE__ )['Version'];
+							//Wenn Erstinstallation
+							$site_url = home_url();
+							//Hash domain name to keep privacy. The hash is used as unique key for each instance
+							$domain_name = hash( 'sha256', parse_url( $site_url, PHP_URL_HOST ) );
+							update_option( Option::POW_KEY, $domain_name );
+							$data = array(
+								'grp_long_id' => $domain_name,
+								'grp_state' => 'installed',
+								'grp_current_version' => $plugin_version,
+							);
+							$options = array(
+								'body' => http_build_query($data),
+								'headers' => array(
+									'Content-Type' => 'application/x-www-form-urlencoded'
+								)
+							);
+							$response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/install.php', $options);
+						}else{
+							// Upgrade process was for our plugin, send information to server
+							$data = array(
+								'grp_long_id' => get_option( Option::POW_KEY ),
+								'grp_state' => 'updated',
+								'grp_current_version' => get_option( Option::POW_VERSION ),
+								'grp_reason_long' => '',
+								'grp_reason_short' => '',
+							);
+							$options = array(
+								'body' => http_build_query($data),
+								'headers' => array(
+									'Content-Type' => 'application/x-www-form-urlencoded'
+								)
+							);
+							$response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/update.php', $options);
+						}
+					}
+				}
+			}
+		}
+
+		/** Include the Javascript for proof of work calculation on the client-side
+		 */
+		public function gdpr_compliant_recaptcha_state_assets() {
+			global $pagenow;
+
+			if ( $pagenow === 'plugins.php' ) {
+				update_option( Option::POW_VERSION, get_plugin_data( __FILE__ )[ 'Version' ] );
+				wp_enqueue_script('wp-deactivation-message', plugins_url('/scripts/recaptcha-gdpr-pro-state.js', __FILE__ ), [], '1.0.0', true );
+				$script_params = array(
+					'key' => get_option( Option::POW_KEY ),
+					'version' => get_plugin_data( __FILE__ )['Version'],
+				);
+				wp_localize_script( 'wp-deactivation-message', 'script_params', $script_params );
+			}
 		}
 
 		/** Activation of the plugin */
@@ -125,6 +194,41 @@
 		public function activated( string $plugin ){
 			/** On activation */
 			if ( $plugin === plugin_basename( __FILE__ ) ) {
+				$plugin_version =  get_plugin_data( __FILE__ )['Version'];
+				if ( ! get_option( Option::POW_INSTALLED ) ){
+				//Wenn Erstinstallation
+					$site_url = home_url();
+					$domain_name = hash( 'sha256', parse_url( $site_url, PHP_URL_HOST ) );
+					update_option( Option::POW_KEY, $domain_name );
+					$data = array(
+						'grp_long_id' => $domain_name,
+						'grp_state' => 'installed',
+						'grp_current_version' => $plugin_version,
+					);
+					$options = array(
+						'body' => http_build_query($data),
+						'headers' => array(
+							'Content-Type' => 'application/x-www-form-urlencoded'
+						)
+					);
+					$response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/install.php', $options);
+				}else{
+				//Wenn erneute Aktivierung
+					$data = array(
+						'grp_long_id' => get_option( Option::POW_KEY ),
+						'grp_state' => 'reactivated',
+						'grp_current_version' => $plugin_version,
+						'grp_reason_long' => '',
+						'grp_reason_short' => '',
+					);
+					$options = array(
+						'body' => http_build_query($data),
+						'headers' => array(
+							'Content-Type' => 'application/x-www-form-urlencoded'
+						)
+					);
+					$response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/update.php', $options);
+				}
 
 				$admin_Url = admin_url('options-general.php' . Option::PAGE_QUERY);
 
