@@ -38,19 +38,24 @@ class Stamp
         add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
         if( get_option( Option::POW_BLOCK_LOGIN ) ){
             add_action( 'login_head', [ $this, 'add_script_to_login_header' ], 10 );
-            add_action( 'wp_signon', [ $this, 'check_submit'], 1, 1 );
-            add_action( 'wp_authenticate_user', [ $this, 'check_submit'], 1, 1 );
-            add_action( 'check_passwords',[ $this, 'check_submit' ], 1, 1 );
-            add_action( 'password_reset',[ $this, 'check_submit' ], 1, 1 );
-            
+            add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
+            add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
+            add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
+            add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
+            if( defined( 'ELEMENTOR_PATH' ) ){
+                add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
+            }
         }
-        add_action( 'preprocess_comment', [ $this, 'check_submit'] );
-        add_action( 'parse_request',[ $this, 'check_submit' ], 1, 1 );
-        add_action( 'register_post',[ $this, 'check_submit' ], 1, 1 );
+        add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
+        add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
+        add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
         add_action( 'wpcf7_init', [ $this, 'recaptcha_gdpr_init'], 10 );
+        if( defined( 'ELEMENTOR_PATH' ) ){
+            add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
+        }
     }
 
-    /** Wenn the plugin is run
+    /** When the plugin is run
      */
     public function run()
     {
@@ -61,81 +66,114 @@ class Stamp
         }
     }
 
+    /** If a post from elementor comes in 
+    */
+    public function pre_process_elementor( $record, $ajax_handler ){
+        // get fields using method in Form_Record class
+        $this->pre_process_submission( null, $record, $ajax_handler );
+    }
+
+    /** Pre-Process-variables */
+    public function pre_process_submission( $wp = null, $record = null, $ajax_handler = null  ){
+        $fields = $_POST;
+        
+        if( $record ){
+            if( ! $fields ){
+                $fields = new \StdClass();
+            }
+            // Get all fields of the elementor-form
+            $raw_fields = $record->get( 'fields' );
+            foreach ( $raw_fields as $id => $field ) {
+                $fields[ $id ] = $field['value'];
+            }
+        }
+
+        if( $fields ){
+            $this->check_submit( $wp, $fields, $ajax_handler );
+        }else{
+            return $wp;
+        }
+    }
+
     /** Check whether a valid stamp and nonce are given
      * 
      */
-    public function check_submit( $wp ){
+    public function check_submit( $wp = null, $fields, $ajax_handler = null  ){
         if( ! is_user_logged_in() ){
             $this->plugin_spam = false;
+            
+            // Process the spam check
+            if ( ! ( isset( $fields[ 'hashStamp' ] ) && isset( $fields[ 'hashNonce' ] ) && $this->check_stamp( $fields ) ) ){
+                $this->plugin_spam = true;
+            }
 
-            if( ! empty( $_POST ) ){
+            // Process the spam simulation
+            if ( get_option( Option::POW_SIMULATE_SPAM ) ){
+                $this->plugin_spam = true;
+            }
 
-                // Process the spam check
-                if ( ! ( isset( $_POST[ 'hashStamp' ] ) && isset( $_POST[ 'hashNonce' ]) && $this->check_stamp() ) ){
-                    $this->plugin_spam = true;
-                }
+            // If message shall be saved before flagging
+            if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
+                || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
+            ){
+                $this->save_message( $fields );
+            }
 
-                // Process the spam simulation
-                if ( get_option( Option::POW_SIMULATE_SPAM ) ){
-                    $this->plugin_spam = true;
-                }
-
-                // If message shall be saved before flagging
-                if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
-                    || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
-                ){
-                    $this->save_message();
-                }
-
-                // If message shall be flagged and message is spam
-                if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
-                    // Line by line for suffixes
-                    $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
-                    if ( count( $lines ) > 0 ){
-                        foreach ($lines as $line) {
-                            // Add the suffix to the respective posted technical field in order to flag this message as spam
-                            $args =  explode(":", $line);
-                            if ( count( $args ) == 2 ){
-                                if ( isset( $_POST[ $args[ 0 ] ] ) ){
-                                    $field=filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                                    $suffix=filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                    $_POST[ $field ] = $suffix.filter_var( $_POST[ $field ], FILTER_SANITIZE_STRING );
-                                }
-                            }
-                        }
-                    }
-                    // Line by line for new fields
-                    $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
-                    if ( count( $lines ) > 0 ){
-                        foreach ($lines as $line) {
-                            // Add the new field to the _POST array in order to flag this message as spam
-                            $args =  explode(":", $line);
-                            if ( count( $args ) == 2 ){
-                                $field=filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                                $value=filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                $_POST[ $field ] = $value;
+            // If message shall be flagged and message is spam
+            if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
+                // Line by line for suffixes
+                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
+                if ( count( $lines ) > 0 ){
+                    foreach ($lines as $line) {
+                        // Add the suffix to the respective posted technical field in order to flag this message as spam
+                        $args =  explode(":", $line);
+                        if ( count( $args ) == 2 ){
+                            if ( isset( $fields[ $args[ 0 ] ] ) ){
+                                $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
+                                $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                                $fields[ $field ] = $suffix . filter_var( $fields[ $field ], FILTER_SANITIZE_STRING );
                             }
                         }
                     }
                 }
-
-                // If message shall be saved after flagging
-                if( get_option( Option::POW_SAVE_SPAM ) 
-                    && get_option( Option::POW_FLAG_SAVE ) 
-                    && $this->plugin_spam
-                ){
-                    $this->save_message();
-                }
-
-                // If spam shall be blocked and message is spam
-                if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
-                    // If not CF7 support + message stems from CF7 form
-                    if( ! ( get_option( Option::POW_CF7 ) && isset( $_POST['_wpcf7'] ) ) ){
-                        // Try to return to request page and indicate spam
-                         _e( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'recaptcha-gdpr-compliant' );
-                        // block spam via exit
-                        exit;
+                // Line by line for new fields
+                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
+                if ( count( $lines ) > 0 ){
+                    foreach ($lines as $line) {
+                        // Add the new field to the _POST array in order to flag this message as spam
+                        $args =  explode(":", $line);
+                        if ( count( $args ) == 2 ){
+                            $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
+                            $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                            $fields[ $field ] = $value;
+                        }
                     }
+                }
+            }
+
+            // If message shall be saved after flagging
+            if( get_option( Option::POW_SAVE_SPAM ) 
+                && get_option( Option::POW_FLAG_SAVE ) 
+                && $this->plugin_spam
+            ){
+                $this->save_message( $fields );
+            }
+
+            // If spam shall be blocked and message is spam
+            if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
+                // If not CF7 support + message stems from CF7 form
+                if( ! ( get_option( Option::POW_CF7 ) && isset( $fields['_wpcf7'] ) ) ){
+                    // Try to return to request page and indicate spam
+                    $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
+                    if( $wp ){
+                        echo( $error_message );
+                    }else{
+                        $ajax_handler->add_error( 'field_id', '<div class="dummy-error" style="display:none">error message</div>' );
+                        $ajax_handler->add_error_message( $error_message );
+                        $ajax_handler->is_success = false;
+                    } 
+                    // block spam via exit
+                    exit;
                 }
             }
         }
@@ -147,87 +185,85 @@ class Stamp
     /** Save a message
      * 
      */
-    public function save_message(){
-        if ( ! empty( $_POST ) ) {
-            $forbiddenFields = [];
-            if( isset( $_POST[ 'hashPWFields' ] ) ){
-                $decodedValue=filter_var( base64_decode( $_POST[ 'hashPWFields' ] ), FILTER_SANITIZE_STRING );
-                $lines = preg_split('/\n|\r/', $decodedValue, -1, PREG_SPLIT_NO_EMPTY);
-                if ( count( $lines ) > 0 ){
-                    foreach ( $lines as $line ) {
-                        $value = filter_var( $line, FILTER_SANITIZE_STRING );
-                        $forbiddenFields[] = $value;
-                    }
-                }
-            }
-            global $wpdb;			
-            $wpdb->query('START TRANSACTION');
-            if( $this->plugin_spam ){
-                $message_type = 2;
-            }else{
-                $message_type = 1;
-            }
-
-            //Set the customizable title for the message headers on the message page
-            $customTitles;
-            $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
+    public function save_message( $fields ){
+        $forbiddenFields = [];
+        if( isset( $fields[ 'hashPWFields' ] ) ){
+            $decodedValue=filter_var( base64_decode( $fields[ 'hashPWFields' ] ), FILTER_SANITIZE_STRING );
+            $lines = preg_split('/\n|\r/', $decodedValue, -1, PREG_SPLIT_NO_EMPTY);
             if ( count( $lines ) > 0 ){
                 foreach ( $lines as $line ) {
                     $value = filter_var( $line, FILTER_SANITIZE_STRING );
-                    $customTitles[ $value ] = $value;
+                    $forbiddenFields[] = $value;
                 }
             }
-
-            $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
-            $data = array(
-                            'rgm_type' => $message_type,
-                            'rgm_date' => current_time( 'mysql', 1 )
-                        );
-            $format = array( '%d','%s' );
-            $wpdb->insert( $table, $data, $format );
-            $my_id = $wpdb->insert_id;
-
-            $query = "INSERT INTO ".$wpdb->prefix."recaptcha_gdpr_details_rgd (
-                                                            rgm_id,
-                                                            rgd_attribute,
-                                                            rgd_value
-                                                            )
-                    VALUES 
-                    ";
-            $values = [];
-            $title='';
-            $first = true;
-            foreach ( $_POST as $key => $value ) {
-                if( in_array( $key, $forbiddenFields ) ){
-                    continue;
-                }
-                
-                if( $first ){
-                    $first = false;
-                }else{
-                    $query.=",";
-                }
-                $query.= "(%d, %s, %s)";
-
-                if ( isset( $customTitles[ $key ] ) ){
-                    $title .= $value.' | ';
-                }
-
-                $values[]=$my_id;
-                $values[]=$key;
-                $values[]=$value;
-            }
-
-            if( $title !== '' ){
-                $title = substr( $title, 0, -3 );
-                $wpdb->update($table, [ 'rgm_title'=>$title ], array( 'rgm_id'=>$my_id ) );
-            }
-
-            $wpdb->query( 
-                $wpdb->prepare($query,$values)
-            );
-            $wpdb->query('COMMIT');
         }
+        global $wpdb;			
+        $wpdb->query('START TRANSACTION');
+        if( $this->plugin_spam ){
+            $message_type = 2;
+        }else{
+            $message_type = 1;
+        }
+
+        //Set the customizable title for the message headers on the message page
+        $customTitles;
+        $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
+        if ( count( $lines ) > 0 ){
+            foreach ( $lines as $line ) {
+                $value = filter_var( $line, FILTER_SANITIZE_STRING );
+                $customTitles[ $value ] = $value;
+            }
+        }
+
+        $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
+        $data = array(
+                        'rgm_type' => $message_type,
+                        'rgm_date' => current_time( 'mysql', 1 )
+                    );
+        $format = array( '%d','%s' );
+        $wpdb->insert( $table, $data, $format );
+        $my_id = $wpdb->insert_id;
+
+        $query = "INSERT INTO ".$wpdb->prefix."recaptcha_gdpr_details_rgd (
+                                                        rgm_id,
+                                                        rgd_attribute,
+                                                        rgd_value
+                                                        )
+                VALUES 
+                ";
+        $values = [];
+        $title='';
+        $first = true;
+        foreach ( $fields as $key => $value ) {
+            if( in_array( $key, $forbiddenFields ) ){
+                continue;
+            }
+            
+            if( $first ){
+                $first = false;
+            }else{
+                $query.=",";
+            }
+            $query.= "(%d, %s, %s)";
+
+            if ( isset( $customTitles[ $key ] ) ){
+                $title .= $value.' | ';
+            }
+
+            $values[]=$my_id;
+            $values[]=$key;
+            $values[]=$value;
+        }
+
+        if( $title !== '' ){
+            $title = substr( $title, 0, -3 );
+            $wpdb->update($table, [ 'rgm_title'=>$title ], array( 'rgm_id'=>$my_id ) );
+        }
+
+        $wpdb->query( 
+            $wpdb->prepare($query,$values)
+        );
+        $wpdb->query('COMMIT');
     }
 
     /** Adding a special script to the login header to ensure, that after a logout the login the submit-button to login is not clickt to fast
@@ -496,23 +532,22 @@ class Stamp
     /** checks validity, expiration, and difficulty target for a stamp
      * 
      */
-    private function check_stamp() {
-        
+    private function check_stamp( $fields ) {
         //The validation of the hashStamp and the nonce is what this whole function is about.
         //The stamp is used to determine whether a valid hash and a valid nonce is given.
         //If either or are crap, we know that the input was manipulated.
-        $stamp = filter_var( $_POST['hashStamp'], FILTER_SANITIZE_STRING );
+        $stamp = filter_var( $fields[ 'hashStamp' ], FILTER_SANITIZE_STRING );
         $nonce = $client_difficulty = '';
 
         // If the difficulty level is not of type int, it has been manipulated and thus remains empty.
         // This will cause the input to be classified as spam
-        if( ctype_digit( $_POST['hashDifficulty'] ) ){
-            $client_difficulty = filter_var( $_POST['hashDifficulty'], FILTER_SANITIZE_NUMBER_INT );
+        if( ctype_digit( $fields[ 'hashDifficulty' ] ) ){
+            $client_difficulty = filter_var( $fields[ 'hashDifficulty' ], FILTER_SANITIZE_NUMBER_INT );
         }
 
         // The same holds for the nonce
-        if( ctype_digit( $_POST['hashNonce'] ) ){
-            $nonce = filter_var( $_POST['hashNonce'], FILTER_SANITIZE_NUMBER_INT );
+        if( ctype_digit( $fields[ 'hashNonce' ] ) ){
+            $nonce = filter_var( $fields[ 'hashNonce' ], FILTER_SANITIZE_NUMBER_INT );
         }
         
         $this->print_debug_information( "stamp: $stamp" );
