@@ -86,6 +86,9 @@ class Option
     const POW_MESSAGE_HEADS = self::PREFIX . 'pow_message_heads';
 
     /** @var string */
+    const POW_MENU_POSITION = self::PREFIX . 'pow_menu_position';
+
+    /** @var string */
     const HASH = self::PREFIX . 'hash';
 
     /** @var string */

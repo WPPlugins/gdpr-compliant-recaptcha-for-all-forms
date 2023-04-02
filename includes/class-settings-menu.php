@@ -61,6 +61,15 @@ class Settings_Menu
                                         true,
                                         sprintf(__( "If you want to store your clean messages to the databse. You can see your saved clean messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES )
                                     ),
+            Option::POW_MENU_POSITION => new Option( __( 'Messages Inbox Position', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                                        Option::INT,
+                                        0,
+                                        __("<br>Specifies on which position the messages inbox appears in the administration menu of worsdpress.<br>
+                                        The default '0' means that the menu appears on the last position. The positioning number considers also submenu entries of wordpress.<br>
+                                        Thus a position like '40' in fact may result in a real position of 8.<br>
+                                        Therefore you have to try a bit with the figures to get your preferred position.<br>
+                                        ", 'gdpr-compliant-recaptcha-for-all-forms' )
+                                    ),
             Option::POW_BLOCK => new Option( __( 'Block spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                                 Option::BOOL,
                                                 true,
@@ -352,9 +361,9 @@ class Settings_Menu
             ?>
             <div class="recaptchaOptionright">
                 <input type="number" name="<?php esc_attr_e( $key ); ?>" class="regular-text" id="<?php esc_attr_e( $key ); ?>" value="<?php esc_attr_e( $val ); ?>" />
-                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
                 <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
                     <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
                 </div>
             </div>
@@ -363,9 +372,9 @@ class Settings_Menu
             ?>
             <div class="recaptchaOptionright">
                 <input type="text" name="<?php esc_attr_e( $key ) ?>" class="regular-text" id="<?php esc_attr_e( $key ) ?>" value="<?php esc_attr_e( $val ) ?>" />
-                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
                 <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
                     <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
                 </div>
             </div>
@@ -374,9 +383,9 @@ class Settings_Menu
             ?>
             <div class="recaptchaOptionright">
                 <textarea name="<?php esc_attr_e( $key ); ?>" class="regular-text" id="<?php esc_attr_e( $key ); ?>" ><?php esc_html_e( $val ); ?></textarea>
-                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
                 <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
                     <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
                 </div>
             </div>
@@ -389,9 +398,9 @@ class Settings_Menu
             ?>
             <div class="recaptchaOptionright">
                 <input type="checkbox" name="<?php esc_attr_e( $key ); ?>" id="<?php esc_attr_e( $key ); ?>" <?php esc_attr_e( $val ); ?>/>
-                <a class="hilfe_link" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'inline');">help</a>
+                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
                 <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="jQuery('#dialog_<?php esc_attr_e( $key ); ?>').css('display', 'none');" class="schliessen_button">x</a><br>
+                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
                     <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
                 </div>
             </div>

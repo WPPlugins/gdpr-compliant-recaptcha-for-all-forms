@@ -215,7 +215,7 @@ function sleep( ms ) {
 
 // Iterate through as many nonces as it takes to find one that gives us a solution hash at the target difficulty.
 async function findHash() {
-  jQuery( '.rcm-loading' ).css("display", "flex");
+  document.querySelector('.rcm-loading').style.display = 'flex';
   var hashStamp = getFormData( 'hashStamp' );
   var hashDifficulty = getFormData( 'hashDifficulty' );
 
@@ -224,7 +224,7 @@ async function findHash() {
   if ( formNonce && checkNonce( hashDifficulty, hashStamp, formNonce ) ) {
 
     // We have a valid nonce; enable the form submit button
-    jQuery( '.rcm-loading' ).css("display", "none");
+    document.querySelector('.rcm-loading').style.display = 'none';
     return true;
   }
 
@@ -241,11 +241,11 @@ async function findHash() {
     }
   }
 
-  jQuery('.hashNonce').val(nonce);
+  document.querySelector('.hashNonce').value = nonce;
 
   // We have a valid nonce; enable the form submit button
-  jQuery('.countdown').html('');
-  jQuery( '.rcm-loading' ).css("display", "none");
+  document.querySelector('.countdown').innerHTML = '';
+  document.querySelector('.rcm-loading').style.display = 'none';
 
   return true;
 }

@@ -65,7 +65,7 @@ class Message_Page
             Option::PREFIX . 'messages',
             [ $this, 'message_page' ],
             'dashicons-email-alt2',
-            1
+            get_option( Option::POW_MENU_POSITION )
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
 
@@ -136,111 +136,115 @@ class Message_Page
         <br><div id="results"></div><br>
         <div class = "paginator"></div>
         <script type="text/javascript">
-            jQuery(document).one('ready', function () {
+            document.addEventListener('DOMContentLoaded', function () {
                 messageSearch(1);
-                jQuery('.messageSearch').keyup(function()
-                {
+                document.querySelector('.messageSearch').addEventListener('keyup', function() {
                     messageSearch(1);
                 });
-                jQuery( '.check_messages' ).click( function() {
-                    jQuery( '.check_message' ).prop( 'checked', this.checked );
+                document.querySelector('.check_messages').addEventListener('click', function() {
+                    var checkboxes = document.querySelectorAll('.check_message');
+                    for (var i = 0; i < checkboxes.length; i++) {
+                        checkboxes[i].checked = this.checked;
+                    }
                 });
             });
 
             function messageSearch( page ) {
-                var search = jQuery( '.messageSearch' ).val();
-                jQuery.ajax({
-                        url: '<?php echo( admin_url( 'admin-ajax.php' ) ); ?>',
-                        type: 'POST',
-                        data:{ 
-                            action: 'render_messages',
-                            page: page,
-                            search: search,
-                            messageType: <?php echo( esc_js( $messageType ) ); ?>,
-                            search_nonce: '<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) ) ); ?>'
-                        },
-                        success: function( response ){
-                            if( response.success == 1 ){
-                                jQuery( '#results' ).html( response.result );
-                                jQuery( '.paginator' ).html( response.paginator );
-                                var akkordeon = document.getElementsByClassName( 'akkordeonButton' );
-                                var x;
-                                for ( x = 0; x < akkordeon.length; x++ )
-                                {
-                                    akkordeon[x].addEventListener( 'click', function()
-                                    {
-                                        this.classList.toggle( 'akkordeonButtonAktiv' );
-                                        var akkordeonEinheit = this.nextElementSibling;
-                                        if ( akkordeonEinheit.style.display === 'block' )
-                                            { akkordeonEinheit.style.display = 'none';}
-                                        else
-                                            { akkordeonEinheit.style.display = 'block'; }
-                                    } );
-                                    akkordeon[x].addEventListener( 'click', function()
-                                    {
-                                        var id = this.id.split( '_' )[ 1 ];
-                                        getDetail(id);
-                                    }, { once: true } );
+                var search = document.querySelector('.messageSearch').value;
+
+                fetch('<?php echo( admin_url( 'admin-ajax.php' ) ); ?>', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: `action=render_messages&page=${page}&search=${search}&messageType=${<?php echo( esc_js( $messageType ) ); ?>}&search_nonce=${'<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) ) ); ?>'}`
+                    })
+                    .then(response => response.json())
+                    .then(function(response) {
+                    if( response.success == 1 ) {
+                        document.querySelector('#results').innerHTML = response.result;
+                        document.querySelector('.paginator').innerHTML = response.paginator;
+                        var akkordeon = document.getElementsByClassName( 'akkordeonButton' );
+                        for (var x = 0; x < akkordeon.length; x++) {
+                            akkordeon[x].addEventListener( 'click', function() {
+                                this.classList.toggle( 'akkordeonButtonAktiv' );
+                                var akkordeonEinheit = this.nextElementSibling;
+                                if ( akkordeonEinheit.style.display === 'block' ) {
+                                    akkordeonEinheit.style.display = 'none';
+                                } else {
+                                    akkordeonEinheit.style.display = 'block';
                                 }
-                            }else{
-                                alert( response.error_message );
-                                location.reload();
-                            }
+                            });
+                            akkordeon[x].addEventListener( 'click', function() {
+                                var id = this.id.split( '_' )[ 1 ];
+                                getDetail(id);
+                            }, { once: true } );
                         }
+                    } else {
+                        alert( response.error_message );
+                        location.reload();
+                    }
                 });
             }
 
             function getDetail(id) {
-                var search = jQuery( '.messageSearch' ).val();
-                jQuery.ajax({
-                        url: '<?php echo( admin_url( 'admin-ajax.php' ) ); ?>',
-                        type: 'POST',
-                        data:{ 
-                            action: 'render_message',
-                            messageType: <?php echo( esc_js( $messageType ) ); ?>,
-                            messageID: id,
-                            message_nonce: jQuery( '#messageNonce' + id ).val()
-                        },
-                        success: function( response ){
-                            if(response.success == 1){
-                                var elements = jQuery(response.result);
-                                jQuery( '.returnAttribute:contains(' + search + ')', elements ).each( function () {
-                                    var regex = new RegExp( search, 'gi' );
-                                    var replace_text = jQuery( this ).text();
-                                    jQuery( this ).html( jQuery( this ).text().replace( regex, function ( x ) {
-                                        return '<span style="background-color:yellow;">'+x+'</span>';
-                                    }));
-                                });
-                                jQuery( '#messageDetails' + id ).html(elements);
-                            }else{
-                                alert( response.error_message );
-                                location.reload();
-                            }
-                        }
+                var search = document.querySelector('.messageSearch').value;
+                fetch('<?php echo( admin_url( 'admin-ajax.php' ) ); ?>', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: `action=render_message&messageType=${ <?php echo( esc_js( $messageType ) ); ?> }&messageID=${ id }&message_nonce=${ document.querySelector(`#messageNonce${ id }`).value }`
+                })
+                .then(response => response.json())
+                .then(function (response) {
+                    if (response.success === 1) {
+                        const elements = document.createRange().createContextualFragment(response.result);
+                        elements.querySelectorAll(".returnAttribute").forEach(function(element) {
+                            const regex = new RegExp(search, "gi");
+                            element.innerHTML = element.textContent.replace(regex, function(x) {
+                            return '<span style="background-color:yellow;">' + x + "</span>";
+                            });
+                        });
+                        document.querySelector("#messageDetails" + id).innerHTML = "";
+                        document.querySelector("#messageDetails" + id).appendChild(elements);
+                    } else {
+                        alert(response.error_message);
+                        location.reload();
+                    }
                 });
             }
 
             function doMessageAction( e ){
                 e.preventDefault();
-                if ( jQuery( '#messageAction' ).val() !== 'bulk' ){
-                    var search = jQuery( '.messageSearch' ).val();
-                    var messageAction = jQuery( '#messageAction' ).val();
-                    var form = messageAction.split( '_' )[ 0 ];
-                    var changeType = messageAction.split( '_' )[ 1 ];
-                    if( form == 'deleteForm' ){
+                if ( document.querySelector('#messageAction').value !== 'bulk' ) {
+                    var search = document.querySelector('.messageSearch').value;
+                    var messageAction = document.querySelector('#messageAction').value;
+                    var form = messageAction.split('_')[0];
+                    var changeType = messageAction.split('_')[1];
+                    if (form == 'deleteForm') {
                         deleteMessages( form, search );
-                    }else{
+                    } else {
                         moveMessages( changeType, form, search );
                     }
                 }
             }
 
             function moveMessages( changeType, form, search ){
-                var messages = [];
-                jQuery( '.check_message:checked' ).each( function( index, value ) {
-                    messages.push( jQuery( '#'+form+jQuery( this ).attr( 'id' ).split( '_' )[ 2 ] ).serialize() );
-                } );
-                jQuery( '.check_messages' ).prop( 'checked', false );
+
+                let check_message = document.querySelectorAll('.check_message:checked');
+
+                let messages = Array.from(check_message).map(el => {
+                    let id = el.id.split('_')[2];
+                    let formFinal = document.querySelector('#' + form + id);
+                    let serialized = Array.from(new FormData(formFinal)).map(kv => kv.join("=")).join("&");
+                    return serialized;
+                });
+
+                document.querySelectorAll('.check_messages').forEach(function(el) {
+                    el.checked = false;
+                });
+
                 if( messages.length>0 ){
                     changeMessageType( messages, changeType, search );
                 }
@@ -248,62 +252,82 @@ class Message_Page
 
             function moveMessage( e, form, messageID, changeType ){
                 e.preventDefault();
-                var search = jQuery( '.messageSearch' ).val();
+                var search = document.querySelector('.messageSearch').value;
                 var messages = [];
-                messages.push( jQuery( '#'+form+messageID ).serialize() );
+
+                const formFinal = document.querySelector('#' + form + messageID);
+                const formData = new FormData(formFinal);
+                let serialized = "";
+                for (const [key, value] of formData.entries()) {
+                    serialized += key + "=" + value + "&";
+                }
+                serialized = serialized.slice(0, -1);
+
+                messages.push( serialized );
                 changeMessageType( messages, changeType, search );
             }
 
             function changeMessageType( messages, changeType, search ) {
-                jQuery( document ).ready( function() {
-                    jQuery.ajax({
-                        url: '<?php echo( admin_url( 'admin-ajax.php' ) ); ?>',
-                        type: 'POST',
-                        data: {
-                            action: 'change_message_type',
-                            messageType: <?php echo( esc_js( $messageType ) ); ?>,
-                            changeType: changeType,
-                            messages: messages,
-                            search: search,
-                            search_nonce: '<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) ) ); ?>'
-                        },
-                        success: function( response ){
-                            if( response.success == 1 ){
-                                jQuery( '#results' ).html( response.result );
-                                jQuery( '.paginator' ).html( response.paginator );
-                                var akkordeon = document.getElementsByClassName( 'akkordeonButton' );
-                                var x;
-                                for ( x = 0; x < akkordeon.length; x++ )
-                                {
-                                    akkordeon[x].addEventListener( 'click', function()
-                                    {
-                                        this.classList.toggle( 'akkordeonButtonAktiv' );
+
+                if (document.readyState === 'complete') {
+                    var xhr = new XMLHttpRequest();
+                    xhr.open('POST', '<?php echo( admin_url( 'admin-ajax.php' ) ); ?>', true);
+                    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+                    
+                    xhr.onreadystatechange = function() {
+                        if (this.readyState === XMLHttpRequest.DONE && this.status === 200) {
+                            var response = JSON.parse(this.responseText);
+                            if (response.success === 1) {
+                                document.querySelector('#results').innerHTML = response.result;
+                                document.querySelector('.paginator').innerHTML = response.paginator;
+                                var akkordeon = document.getElementsByClassName('akkordeonButton');
+                                for (var x = 0; x < akkordeon.length; x++) {
+                                    akkordeon[x].addEventListener('click', function() {
+                                        this.classList.toggle('akkordeonButtonAktiv');
                                         var akkordeonEinheit = this.nextElementSibling;
-                                        if ( akkordeonEinheit.style.display === 'block' )
-                                            { akkordeonEinheit.style.display = 'none';}
-                                        else
-                                            { akkordeonEinheit.style.display = 'block'; }
-                                    } );
-                                    akkordeon[x].addEventListener( 'click', function()
-                                    {
-                                        var id = this.id.split( '_' )[ 1 ];
+                                        if (akkordeonEinheit.style.display === 'block') {
+                                        akkordeonEinheit.style.display = 'none';
+                                        } else {
+                                        akkordeonEinheit.style.display = 'block';
+                                        }
+                                    });
+                                    akkordeon[x].addEventListener('click', function() {
+                                        var id = this.id.split('_')[1];
                                         getDetail(id);
-                                    }, { once: true } );
+                                    }, { once: true });
                                 }
-                            }else{
-                                alert( response.error_message );
+                            } else {
+                                alert(response.error_message);
                             }
                         }
-                    } );
-                } );
+                    };
+                    xhr.send(
+                        "action=change_message_type" +
+                        "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
+                        "&changeType=" + changeType +
+                        "&messages=" + encodeURIComponent(JSON.stringify(messages)) +
+                        "&search=" + search +
+                        "&search_nonce=<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) ) ); ?>"
+                    );
+                }
+
             }
 
             function deleteMessages( form, search ){
-                var messages = [];
-                jQuery( '.check_message:checked' ).each( function( index, value ) {
-                    messages.push( jQuery( '#'+form+jQuery( this ).attr( 'id' ).split( '_' )[ 2 ]).serialize() );
-                } );
-                jQuery( '.check_messages' ).prop( 'checked', false );
+
+                let check_message = document.querySelectorAll('.check_message:checked');
+
+                let messages = Array.from(check_message).map(el => {
+                    let id = el.id.split('_')[2];
+                    let formFinal = document.querySelector('#' + form + id);
+                    let serialized = Array.from(new FormData(formFinal)).map(kv => kv.join("=")).join("&");
+                    return serialized;
+                });
+
+                document.querySelectorAll('.check_messages').forEach(function(el) {
+                    el.checked = false;
+                });
+                
                 if( messages.length > 0 ){
                     deleteMessage( messages, search );
                 }
@@ -311,53 +335,68 @@ class Message_Page
 
             function deleteSingleMessage( e, form, messageID ){
                 e.preventDefault();
-                var search = jQuery( '.messageSearch' ).val();
+                var search = document.querySelector('.messageSearch').value;
                 var messages = [];
-                messages.push( jQuery( '#' + form + messageID ).serialize() );
+
+
+                const formFinal = document.querySelector('#' + form + messageID);
+                const formData = new FormData(formFinal);
+                let serialized = "";
+                for (const [key, value] of formData.entries()) {
+                    serialized += key + "=" + value + "&";
+                }
+                serialized = serialized.slice(0, -1);
+
+                messages.push( serialized );
+
                 deleteMessage( messages, search );
             }
 
             function deleteMessage( messages, search ) {
-                jQuery( document ).ready( function() {
-                    jQuery.ajax( {
-                        url: '<?php echo( admin_url( 'admin-ajax.php' ) ); ?>',
-                        type: 'POST',
-                        data: {
-                            action: 'delete_message',
-                            messageType: <?php echo( esc_js( $messageType ) ); ?>,
-                            messages: messages,
-                            search: search,
-                            search_nonce: '<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) )); ?>'
-                        },
-                        success: function( response ){
-                            if( response.success == 1 ){
-                                jQuery( '#results' ).html( response.result );
-                                jQuery( '.paginator' ).html( response.paginator );
-                                var akkordeon = document.getElementsByClassName( 'akkordeonButton' );
-                                var x;
-                                for ( x = 0; x < akkordeon.length; x++ )
-                                {
-                                    akkordeon[x].addEventListener( 'click', function()
-                                    {
-                                        this.classList.toggle( 'akkordeonButtonAktiv' );
-                                        var akkordeonEinheit = this.nextElementSibling;
-                                        if ( akkordeonEinheit.style.display === 'block' )
-                                            { akkordeonEinheit.style.display = 'none';}
-                                        else
-                                            { akkordeonEinheit.style.display = 'block'; }
-                                    } );
-                                    akkordeon[x].addEventListener( 'click', function()
-                                    {
-                                        var id = this.id.split( '_' )[ 1 ];
-                                        getDetail(id);
-                                    }, { once: true } );
+
+                if (document.readyState === 'complete') {
+                    var xhr = new XMLHttpRequest();
+                    xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>');
+                    xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+
+                    xhr.onload = function() {
+                        if (xhr.status === 200) {
+                        var response = JSON.parse(xhr.responseText);
+                        if (response.success == 1) {
+                            document.querySelector("#results").innerHTML = response.result;
+                            document.querySelector(".paginator").innerHTML = response.paginator;
+
+                            var akkordeon = document.getElementsByClassName("akkordeonButton");
+                            for (var i = 0; i < akkordeon.length; i++) {
+                            akkordeon[i].addEventListener("click", function() {
+                                this.classList.toggle("akkordeonButtonAktiv");
+                                var akkordeonEinheit = this.nextElementSibling;
+                                if (akkordeonEinheit.style.display === "block") {
+                                akkordeonEinheit.style.display = "none";
+                                } else {
+                                akkordeonEinheit.style.display = "block";
                                 }
-                            }else{
-                                alert( response.error_message );
+                            });
+                            akkordeon[i].addEventListener("click", function() {
+                                var id = this.id.split("_")[1];
+                                getDetail(id);
+                            }, { once: true });
                             }
+                        } else {
+                            alert(response.error_message);
                         }
-                    } );
-                } );
+                        }
+                    };
+
+                    xhr.send(
+                        "action=delete_message" +
+                        "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
+                        "&messages=" + encodeURIComponent(JSON.stringify(messages)) +
+                        "&search=" + search +
+                        "&search_nonce=<?php echo( wp_create_nonce( "render-messages_".esc_js( $messageType ) )); ?>"
+                    );
+                }
+
             }
         </script>
         <?php
@@ -375,7 +414,7 @@ class Message_Page
         ){
             $array_result = array(
                 'success' => 0,
-                'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                'error_message' => __( 'Render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
             );
             wp_send_json($array_result);
             exit;
@@ -386,7 +425,7 @@ class Message_Page
             if( ! wp_verify_nonce( $message_nonce, 'get-detail-'.$message_id.$message_type ) ){
                 $array_result = array(
                     'success' => 0,
-                    'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                    'error_message' => __( 'Render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
                 );
                 wp_send_json( $array_result );
                 exit;
@@ -434,7 +473,7 @@ class Message_Page
             ){
             $array_result = array(
                 'success' => 0,
-                'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                'error_message' => __( 'Multiple render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
             );
             wp_send_json( $array_result );
             exit;
@@ -445,7 +484,7 @@ class Message_Page
             if( ! wp_verify_nonce( $search_nonce, 'render-messages_'.$message_type ) ){
                 $array_result = array(
                     'success' => 0,
-                    'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                    'error_message' => __( 'Multiple render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
                 );
                 wp_send_json( $array_result );
                 exit;
@@ -663,7 +702,7 @@ class Message_Page
             ){
             $array_result = array(
                 'success' => 0,
-                'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                'error_message' => __( 'Delete action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
             );
             wp_send_json( $array_result );
             exit;
@@ -673,8 +712,9 @@ class Message_Page
         $message;
         $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
         $wpdb->query( 'START TRANSACTION' );
-
-        foreach( $_POST[ 'messages' ] as $raw_message ) {
+        $arrayVariable = json_decode(stripslashes($_POST['messages']));
+        
+        foreach( $arrayVariable as $raw_message ) {
             parse_str( $raw_message, $message );
             
             if ( ! ( 
@@ -685,7 +725,7 @@ class Message_Page
             ){
                 $array_result = array(
                     'success' => 0,
-                    'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                    'error_message' => __( 'Delete action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
                 );
                 wp_send_json($array_result);
             }
@@ -728,7 +768,7 @@ class Message_Page
             ){
             $array_result = array(
                 'success' => 0,
-                'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                'error_message' => __( 'Change action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
             );
             wp_send_json($array_result);
             exit;
@@ -738,7 +778,9 @@ class Message_Page
         $message;
         $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
         $change_type = filter_var( $_POST[ 'changeType' ], FILTER_VALIDATE_INT );
-        foreach( $_POST[ 'messages' ] as $raw_message ) {
+        $arrayVariable = json_decode(stripslashes($_POST['messages']));
+        
+        foreach( $arrayVariable as $raw_message ) {
             parse_str( $raw_message, $message );
             if ( ! ( 
                     isset( $message[ 'moveNonce' ] )
@@ -748,7 +790,7 @@ class Message_Page
             ){
                 $array_result = array(
                     'success' => 0,
-                    'error_message' => __( 'Action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                    'error_message' => __( 'Change action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
                 );
                 wp_send_json( $array_result );
             }

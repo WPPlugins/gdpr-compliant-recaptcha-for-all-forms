@@ -238,21 +238,17 @@ class Stamp
             ?>
             <script>
                 window.addEventListener( 'load', function () {
-                    jQuery('form').each(function() {
-                        jQuery( this ).on('submit', function(e) {
+                    document.querySelectorAll('form').forEach(function(form) {
+                        form.addEventListener('submit', function(e) {
                             var localError = false;
-                            if( ! jQuery( '#hashNonce', this ).length > 0 ){
+                            if (form.querySelector('#hashNonce') === null || form.querySelector('#hashNonce').value === '') {
                                 localError = true;
-                            }else{
-                                if( jQuery( '#hashNonce', this ).val() === '' ){
-                                    localError = true;
-                                }
                             }
-                            if( localError ){
+                            if (localError) {
                                 e.preventDefault();
                                 alert('<?php echo( esc_js( __( 'You have clicked pretty fast. Please try again, to proof beeing a Human!', 'recaptcha-gdpr-compliant' ) ) ); ?>');
                             }
-                        } );
+                        });
                     });
                 } );
             </script>
@@ -298,38 +294,76 @@ class Stamp
             <script>
                 var stampLoaded = false;
                 function initCaptcha(){
-                    jQuery.ajax({
-                        url: '<?php echo( esc_js( admin_url( 'admin-ajax.php' ) ) ); ?>',
-                        type: 'POST',
-                        data:{
-                            action: 'get_stamp'
+
+                    fetch('<?php echo( esc_js( admin_url( 'admin-ajax.php' ) ) ); ?>', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded'
                         },
-                        success: function( response ){
-                            jQuery('.hashStamp').val(response.stamp);
-                            findHash();
-                        }
+                        body: 'action=get_stamp'
+                    })
+                    .then(function (response) {
+                        return response.json();
+                    })
+                    .then(function (response) {
+                        document.querySelector('.hashStamp').value = response.stamp;
+                        findHash();
                     });
+
                 }
 
                 function addStamp(e){
                     if( ! stampLoaded){
                         stampLoaded = true;
-                        jQuery('form').each(function() {
-                            jQuery( this ).prepend(
-                                '<input type="hidden" name="action" value="check_nonce">' +
-                                '<input type="hidden" class="hashStamp" name="hashStamp" id="hashStamp" value="" />' +
-                                '<input type="hidden" name="hashDifficulty" id="hashDifficulty" value="<?php esc_attr_e( esc_js( get_option(Option::POW_DIFFICULTY) ) ); ?>" />' +
-                                '<input type="hidden" class="hashNonce" name="hashNonce" id="hashNonce" value="" />'
-                            );
-                            var hashPWFields = '';
-                            jQuery( "input[type='password']", this ).each(function() {
-                                hashPWFields += jQuery( this ).attr( 'name' )+'\n';
+
+                        let forms = document.querySelectorAll('form');
+                        forms.forEach(form => {
+                            let actionInput = document.createElement('input');
+                            actionInput.type = 'hidden';
+                            actionInput.name = 'action';
+                            actionInput.value = 'check_nonce';
+                            form.prepend(actionInput);
+
+                            let hashStampInput = document.createElement('input');
+                            hashStampInput.type = 'hidden';
+                            hashStampInput.classList.add('hashStamp');
+                            hashStampInput.name = 'hashStamp';
+                            hashStampInput.id = 'hashStamp';
+                            hashStampInput.value = '';
+                            form.prepend(hashStampInput);
+
+                            let hashDifficultyInput = document.createElement('input');
+                            hashDifficultyInput.type = 'hidden';
+                            hashDifficultyInput.name = 'hashDifficulty';
+                            hashDifficultyInput.id = 'hashDifficulty';
+                            hashDifficultyInput.value = '<?php esc_attr_e( esc_js( get_option(Option::POW_DIFFICULTY) ) ); ?>';
+                            form.prepend(hashDifficultyInput);
+
+                            let hashNonceInput = document.createElement('input');
+                            hashNonceInput.type = 'hidden';
+                            hashNonceInput.classList.add('hashNonce');
+                            hashNonceInput.name = 'hashNonce';
+                            hashNonceInput.id = 'hashNonce';
+                            hashNonceInput.value = '';
+                            form.prepend(hashNonceInput);
+
+                            let passwordInputs = form.querySelectorAll("input[type='password']");
+                            let hashPWFields = '';
+                            passwordInputs.forEach(input => {
+                                hashPWFields += input.getAttribute('name') + '\n';
                             });
-                            if( hashPWFields !== '' ){
-                                var hashPWFields = '<input type="hidden" class="hashPWFields" name="hashPWFields" id="hashPWFields" value="'+btoa(hashPWFields)+'" />';
-                                jQuery( this ).prepend(hashPWFields);
+
+                            if (hashPWFields !== '') {
+                                let hashPWFieldsInput = document.createElement('input');
+                                hashPWFieldsInput.type = 'hidden';
+                                hashPWFieldsInput.classList.add('hashPWFields');
+                                hashPWFieldsInput.name = 'hashPWFields';
+                                hashPWFieldsInput.id = 'hashPWFields';
+                                hashPWFieldsInput.value = btoa(hashPWFields);
+                                form.prepend(hashPWFieldsInput);
                             }
                         });
+
                         initCaptcha();
                         setInterval( initCaptcha, <?php echo( esc_js( get_option( Option::POW_TIME_WINDOW ) ) ); ?> * 60000 );
                     }
