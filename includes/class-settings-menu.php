@@ -44,12 +44,7 @@ class Settings_Menu
         add_action( 'init', [ $this, 'run' ] );
     }
 
-
-    /** Wenn the plugin is run
-     */
-    public function run()
-    {
-
+    public function prepare_options(){
         $this->options = [
             Option::POW_SAVE_SPAM => new Option( __( 'Save spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                             Option::BOOL,
@@ -244,9 +239,17 @@ class Settings_Menu
             $option->setValue( $type === Option::INT || $type === Option::BOOL ? intval( $filtered_value ) : strval( $filtered_value ) );
         }
 
+        $this->display_options();
+    }
+
+    /** Wenn the plugin is run
+     */
+    public function run()
+    {
         add_filter( sprintf( 'plugin_action_links_%s', plugin_basename( __FILE__ ) ), [ $this, 'get_action_links'] );
         add_action( 'admin_menu', [ $this, 'admin_menu'] );
-        add_action( 'admin_init', [ $this, 'display_options'] );
+        add_action( 'admin_init', [ $this, 'prepare_options' ] );
+        //add_action( 'admin_init', [ $this, 'display_options'] );
     }
 
     /**  Get links for settings page
@@ -430,15 +433,13 @@ class Settings_Menu
                     delete_option( $key );
                 }
             }
-            ?>
-            <div class="notice notice-success">
-                <p>
-                    <strong>
-                    <?php esc_html_e( __( 'Settings saved!', 'gdpr-compliant-recaptcha-for-all-forms' ) ); ?>
-                    </strong>
-                </p>
-            </div>
-            <?php
+            // Add success message
+            add_settings_error(
+                Option::PREFIX . 'options',
+                'my-plugin-success',
+                __('Success! Your settings have been saved.', 'my-plugin'),
+                'updated'
+            );
         }
     }
 
