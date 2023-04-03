@@ -5,6 +5,7 @@ window.onload = function(){
     
         // create form container
         var formContainer = document.createElement('div');
+        formContainer.style.backgroundColor = 'yellow';
         formContainer.setAttribute('id', 'deactivation-form-container');
         formContainer.innerHTML = `
           <h2>Reason for deactivation:</h2>
@@ -15,9 +16,7 @@ window.onload = function(){
             <label for="reason2">Plugin doesn't work, even when the browser-instance is logged off from Wordpress-administration.</label><br>
             <input type="radio" name="grp_reason_short" value="Found a better plugin" id="reason3" />
             <label for="reason3">Found a better plugin</label><br>
-            <input type="radio" name="grp_reason_short" value="Other Reason" id="other" />
-            <label for="other">Other</label><br>
-            <textarea name="grp_reason_long" id="grp_reason_long" placeholder="Please specify further here" maxlength="500"></textarea><br>
+            <textarea name="grp_reason_long" id="grp_reason_long" placeholder="Please specify other reasons here" maxlength="500" cols="80" rows="5"></textarea><br>
             <input type="submit" value="Submit" />
             <button id="cancel-deactivation">Cancel</button>
           </form>
@@ -43,24 +42,35 @@ window.onload = function(){
         var deactivationForm = document.querySelector('#deactivation-form');
         deactivationForm.addEventListener('submit', function(event) {
           event.preventDefault();
-          const formData = new FormData(this);
-          formData.append('grp_long_id', script_params.key);
-          formData.append('grp_current_version', script_params.version);
-          formData.append('grp_state', 'deactivated');
-
-          const xhr = new XMLHttpRequest();
-          xhr.open('POST', 'https://programmiere.de/GDPRCompliantRecaptcha/update.php', true);
-          xhr.onload = () => {
-            if (xhr.status === 200) {
-              const response = JSON.parse(xhr.responseText);
-            } else {
-              console.log("Error: " + xhr.statusText);
+          let formData = new FormData();
+          let radioGroup = document.querySelectorAll('input[type="radio"][name="grp_reason_short"]');
+          let entry = false;
+          radioGroup.forEach(function(radio) {
+            if (radio.checked) {
+              formData.append('grp_reason_short', radio.value);
+              entry = true;
             }
-          };
-          xhr.onerror = () => {
-            console.log("Error: " + xhr.statusText);
-          };
-          xhr.send(formData);
+          });
+          let textarea = document.querySelector('textarea[name="grp_reason_long"]');
+          if (textarea.value.trim() !== '') {
+            formData.append('grp_reason_long', textarea.value);
+            entry = true;
+          }
+          if(entry){
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', 'https://programmiere.de/GDPRCompliantRecaptcha/update.php', true);
+            xhr.onload = () => {
+              if (xhr.status === 200) {
+                const response = JSON.parse(xhr.responseText);
+              } else {
+                console.log("Error: " + xhr.statusText);
+              }
+            };
+            xhr.onerror = () => {
+              console.log("Error: " + xhr.statusText);
+            };
+            xhr.send(formData);
+          }
 
           // deactivate the plugin after form submission
           window.location.href = urlRedirect;
@@ -75,6 +85,6 @@ window.onload = function(){
     
         // show form container
         formContainer.style.display = 'block';
-      });
+      }, {capture: true});
 
 }

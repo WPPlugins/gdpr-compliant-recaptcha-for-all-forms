@@ -18,7 +18,7 @@ class Uninstall
     {
         require_once dirname( __FILE__ ) . '/includes/class-option.php';
 
-        //Wenn erneute Aktivierung
+        /*//Wenn erneute Aktivierung
         $data = array(
             'grp_long_id' => get_option( Option::POW_KEY ),
             'grp_state' => 'deleted',
@@ -32,7 +32,7 @@ class Uninstall
                 'Content-Type' => 'application/x-www-form-urlencoded'
             )
         );
-        $response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/update.php', $options);
+        $response = wp_remote_post('https://programmiere.de/GDPRCompliantRecaptcha/update.php', $options);*/
 
         $constants = (new \ReflectionClass(Option::class))->getConstants();
 

@@ -38,16 +38,10 @@ class Option
     const POW_CF7 = self::PREFIX . 'pow_cf7';
 
     /** @var boolean */
-    const POW_VERSION = self::PREFIX . 'pow_version';
-
-    /** @var boolean */
     const POW_OPTIONS = self::PREFIX . 'pow_options';
 
     /** @var boolean */
     const POW_INSTALLED = self::PREFIX . 'pow_installed';
-
-    /** @var string */
-    const POW_KEY = self::PREFIX . 'pow_key';
 
     /** @var string */
     const POW_SALT = self::PREFIX . 'pow_salt';
