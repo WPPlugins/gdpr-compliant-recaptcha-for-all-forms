@@ -249,7 +249,7 @@ class Settings_Menu
         add_filter( sprintf( 'plugin_action_links_%s', plugin_basename( __FILE__ ) ), [ $this, 'get_action_links'] );
         add_action( 'admin_menu', [ $this, 'admin_menu'] );
         add_action( 'admin_init', [ $this, 'prepare_options' ] );
-        //add_action( 'admin_init', [ $this, 'display_options'] );
+        add_filter( 'plugin_action_links_' . GDPR_COMPLIANT_PLUGIN_BASE, [ $this, 'add_settings_link' ] );
     }
 
     /**  Get links for settings page
@@ -273,6 +273,15 @@ class Settings_Menu
                         , [ $this, 'options_page']
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'settings_page_styles'] );
+    }
+
+    // Add a "Settings" link to the plugin action links
+    function add_settings_link( $links ) {
+        $url = get_admin_url() . "options-general.php?page=" . Option::PREFIX . 'options';
+        $settings_link = '<a href="' . $url . '">' . __('Settings', 'gdpr-compliant-recaptcha-for-all-forms') . '</a>';
+        array_unshift($links, $settings_link);
+        //$links[] = $settings_link;
+        return $links;
     }
 
     /**Add style only for settings page */
