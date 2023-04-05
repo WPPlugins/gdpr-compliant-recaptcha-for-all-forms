@@ -117,7 +117,6 @@ function hashFunc( x ) {
 }
 
 function setFormData( x, y ) {
-  //var z = document.getElementById( x );
   var z = document.querySelector( x );
   if( z ) {
     z.value = y;
@@ -125,9 +124,7 @@ function setFormData( x, y ) {
 }
 
 function getFormData( x ) {
-  //var z = document.getElementById( x );
   var field = document.querySelector( x );
-  //var z = document.querySelector( x );
   if( field ){
     return field.value;
   }else{
@@ -218,13 +215,12 @@ function sleep( ms ) {
 
 // Iterate through as many nonces as it takes to find one that gives us a solution hash at the target difficulty.
 async function findHash() {
-  document.querySelector('.rcm-loading').style.display = 'flex';
-  var hashStamp = getFormData( '.hashStamp' );
-  var hashDifficulty = getFormData( '.hashDifficulty' );
+  var hashStamp = gdpr_compliant_recaptcha.gdpr_stamp;// getFormData( '.hashStamp' );
+  var hashDifficulty = gdpr_compliant_recaptcha.gdpr_difficulty;
 
   // Check to see if we already found a solution.
-  var formNonce = getFormData( '.hashNonce' );
-  
+  var formNonce = gdpr_compliant_recaptcha.nonce;
+
   if ( formNonce && checkNonce( hashDifficulty, hashStamp, formNonce ) ) {
 
     // We have a valid nonce; enable the form submit button
@@ -232,28 +228,33 @@ async function findHash() {
     return true;
   }
 
-  var nonce = 1;
+  nonce = 1;
 
   while( ! checkNonce( hashDifficulty, hashStamp, nonce ) ) {
     nonce++;
     if ( nonce % 10000 == 0 ) {
       let remaining = Math.round( ( Math.pow( 2, hashDifficulty ) - nonce ) / 10000 );
-      document.querySelector( '.countdown' ).innerHTML = ' Processing. Please wait.';
 
       // Don't peg the CPU and prevent the browser from rendering these updates
       await sleep( 100 );
     }
   }
+  
+  gdpr_compliant_recaptcha.nonce = nonce;
 
-  let hashFields = document.querySelectorAll('.hashNonce');
-
-  hashFields.forEach(function(field, index) {
-    field.value = nonce;
+  fetch(gdpr_compliant_recaptcha.ajaxurl, {
+    method: 'POST',
+    headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body: 'action=check_stamp&hashStamp=' + hashStamp + '&hashDifficulty=' + hashDifficulty + '&hashNonce=' + nonce
+  })
+  .then(function (response) {
+    // We have a valid nonce; enable the form submit button
+    document.removeEventListener ('keydown', gdpr_recaptcha_no_key, true);
+    document.removeEventListener ('click', gdpr_recaptcha_no_click, true);
+    document.removeEventListener ('mousedown', gdpr_recaptcha_no_down, true);
   });
-
-  // We have a valid nonce; enable the form submit button
-  document.querySelector('.countdown').innerHTML = '';
-  document.querySelector('.rcm-loading').style.display = 'none';
 
   return true;
 }

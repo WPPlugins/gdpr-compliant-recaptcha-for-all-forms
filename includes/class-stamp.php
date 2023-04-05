@@ -37,14 +37,11 @@ class Stamp
         add_action( 'init', [ $this, 'run' ] );
         add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
         if( get_option( Option::POW_BLOCK_LOGIN ) ){
-            add_action( 'login_head', [ $this, 'add_script_to_login_header' ], 10 );
+            add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
             add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
             add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
             add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
             add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
-            if( defined( 'ELEMENTOR_PATH' ) ){
-                add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
-            }
         }
         add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
         add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
@@ -60,7 +57,8 @@ class Stamp
     public function run()
     {
         if( ! is_user_logged_in() ){
-            add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp'] );    
+            add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call'] );
+            add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp'] );
             add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
             add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
         }
@@ -76,7 +74,6 @@ class Stamp
     /** Pre-Process-variables */
     public function pre_process_submission( $wp = null, $record = null, $ajax_handler = null  ){
         $fields = $_POST;
-        
         if( $record ){
             if( ! $fields ){
                 $fields = new \StdClass();
@@ -87,9 +84,9 @@ class Stamp
                 $fields[ $id ] = $field['value'];
             }
         }
-
-        if( $fields ){
-            $this->check_submit( $wp, $fields, $ajax_handler );
+        // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
+        if( $fields && ! ( isset( $fields[ 'time' ] ) && count( $fields ) == 1 ) ){
+            return $this->check_submit( $wp, $fields, $ajax_handler );
         }else{
             return $wp;
         }
@@ -103,60 +100,69 @@ class Stamp
             $this->plugin_spam = false;
             
             // Process the spam check
-            if ( ! ( isset( $fields[ 'hashStamp' ] ) && isset( $fields[ 'hashNonce' ] ) && $this->check_stamp( $fields ) ) ){
+            if ( ! ( $this->check_request( ) ) ){
+                $this->print_debug_information( "Classified as spam" );
                 $this->plugin_spam = true;
             }
-
+            
             // Process the spam simulation
             if ( get_option( Option::POW_SIMULATE_SPAM ) ){
+                $this->print_debug_information( "Spam simulated" );
                 $this->plugin_spam = true;
             }
 
-            // If message shall be saved before flagging
-            if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
-                || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
-            ){
-                $this->save_message( $fields );
-            }
+            if( $fields ){
+                // If message shall be saved before flagging
+                if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
+                    || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
+                ){
+                    $this->save_message( $fields );
+                    $this->print_debug_information( "Message saved" );
+                }
 
-            // If message shall be flagged and message is spam
-            if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
-                // Line by line for suffixes
-                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
-                if ( count( $lines ) > 0 ){
-                    foreach ($lines as $line) {
-                        // Add the suffix to the respective posted technical field in order to flag this message as spam
-                        $args =  explode(":", $line);
-                        if ( count( $args ) == 2 ){
-                            if ( isset( $fields[ $args[ 0 ] ] ) ){
-                                $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                                $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                $fields[ $field ] = $suffix . filter_var( $fields[ $field ], FILTER_SANITIZE_STRING );
+                // If message shall be flagged and message is spam
+                if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
+                    // Line by line for suffixes
+                    $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
+                    if ( count( $lines ) > 0 ){
+                        foreach ($lines as $line) {
+                            // Add the suffix to the respective posted technical field in order to flag this message as spam
+                            $args =  explode(":", $line);
+                            if ( count( $args ) == 2 ){
+                                if ( isset( $fields[ $args[ 0 ] ] ) ){
+                                    $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
+                                    $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                                    $fields[ $field ] = $suffix . filter_var( $fields[ $field ], FILTER_SANITIZE_STRING );
+                                }
                             }
                         }
+                        $this->print_debug_information( "Fields flagged" );
                     }
-                }
-                // Line by line for new fields
-                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
-                if ( count( $lines ) > 0 ){
-                    foreach ($lines as $line) {
-                        // Add the new field to the _POST array in order to flag this message as spam
-                        $args =  explode(":", $line);
-                        if ( count( $args ) == 2 ){
-                            $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                            $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                            $fields[ $field ] = $value;
+                    // Line by line for new fields
+                    $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
+                    if ( count( $lines ) > 0 ){
+                        foreach ($lines as $line) {
+                            // Add the new field to the _POST array in order to flag this message as spam
+                            $args =  explode(":", $line);
+                            if ( count( $args ) == 2 ){
+                                
+                                $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
+                                $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                                $fields[ $field ] = $value;
+                            }
                         }
+                        $this->print_debug_information( "New flag fields added" );
                     }
                 }
-            }
 
-            // If message shall be saved after flagging
-            if( get_option( Option::POW_SAVE_SPAM ) 
-                && get_option( Option::POW_FLAG_SAVE ) 
-                && $this->plugin_spam
-            ){
-                $this->save_message( $fields );
+                // If message shall be saved after flagging
+                if( get_option( Option::POW_SAVE_SPAM ) 
+                    && get_option( Option::POW_FLAG_SAVE ) 
+                    && $this->plugin_spam
+                ){
+                    $this->save_message( $fields );
+                    $this->print_debug_information( "Message saved" );
+                }
             }
 
             // If spam shall be blocked and message is spam
@@ -172,11 +178,14 @@ class Stamp
                         $ajax_handler->add_error_message( $error_message );
                         $ajax_handler->is_success = false;
                     } 
+                    $this->print_debug_information( "Spam blocked" );
                     // block spam via exit
                     exit;
                 }
             }
+            
         }
+        
         // Let wordpress do further processing
         return $wp;
 
@@ -266,33 +275,6 @@ class Stamp
         $wpdb->query('COMMIT');
     }
 
-    /** Adding a special script to the login header to ensure, that after a logout the login the submit-button to login is not clickt to fast
-     * 
-    */
-    public function add_script_to_login_header(){
-        if( ! is_user_logged_in() ){
-            ?>
-            <script>
-                window.addEventListener( 'load', function () {
-                    document.querySelectorAll('form').forEach(function(form) {
-                        form.addEventListener('submit', function(e) {
-                            var localError = false;
-                            if (form.querySelector('#hashNonce') === null || form.querySelector('#hashNonce').value === '') {
-                                localError = true;
-                            }
-                            if (localError) {
-                                e.preventDefault();
-                                alert('<?php echo( esc_js( __( 'You have clicked pretty fast. Please try again, to proof beeing a Human!', 'recaptcha-gdpr-compliant' ) ) ); ?>');
-                            }
-                        });
-                    });
-                } );
-            </script>
-            <?php
-            $this->add_script_to_header();
-        }
-    }
-
     /** Adding a script to the header of each page. 
      * It is not enqeued as within the script domain related variables 
      * from backend have to be set dynamically
@@ -301,36 +283,9 @@ class Stamp
         //Adds div on top-level that is displayed each when PoW is done in order to prevent the user from clicking the submit button
         if( ! is_user_logged_in() ){
             ?>
-            <style type="text/css">
-            .rcm-loading {
-                position: absolute;
-                display: none;
-                align-items: center;
-                justify-content: center;
-                border:1px;
-                height: 100%;
-                width: 100%;
-                background: rgba(0, 0, 0, 0.4);
-                font-size: 20;
-                position: fixed;
-                bottom: 0;
-                left: 0;
-                color: #fff;
-                padding: 10px !important;
-                margin: 0 auto !important;
-                -webkit-box-sizing: border-box;
-                -moz-box-sizing: border-box;
-                box-sizing: border-box;
-                z-index:9999;
-            }
-            </style>
-            <div class="rcm-loading">
-            <span id="countdown" class="countdown" ></span>
-            </div>
             <script>
                 var stampLoaded = false;
                 function initCaptcha(){
-
                     fetch('<?php echo( esc_js( admin_url( 'admin-ajax.php' ) ) ); ?>', {
                         method: 'POST',
                         headers: {
@@ -342,52 +297,19 @@ class Stamp
                         return response.json();
                     })
                     .then(function (response) {
-                        let stampFields = document.querySelectorAll('.hashStamp');
-
-                        stampFields.forEach(function(stampField, index) {
-                            stampField.value = response.stamp;
-                        });
+                        gdpr_compliant_recaptcha.gdpr_stamp = response.stamp;
                         findHash();
                     });
 
                 }
-
                 function addStamp(e){
                     if( ! stampLoaded){
                         stampLoaded = true;
+                        findHash();
 
                         let forms = document.querySelectorAll('form');
+                        //This is important to mark password fields. They shall not be posted to the inbox
                         forms.forEach(form => {
-                            let actionInput = document.createElement('input');
-                            actionInput.type = 'hidden';
-                            actionInput.name = 'action';
-                            actionInput.value = 'check_nonce';
-                            form.prepend(actionInput);
-
-                            let hashStampInput = document.createElement('input');
-                            hashStampInput.type = 'hidden';
-                            hashStampInput.classList.add('hashStamp');
-                            hashStampInput.name = 'hashStamp';
-                            //hashStampInput.id = 'hashStamp';
-                            hashStampInput.value = '';
-                            form.prepend(hashStampInput);
-
-                            let hashDifficultyInput = document.createElement('input');
-                            hashDifficultyInput.type = 'hidden';
-                            hashDifficultyInput.classList.add('hashDifficulty');
-                            hashDifficultyInput.name = 'hashDifficulty';
-                            //hashDifficultyInput.id = 'hashDifficulty';
-                            hashDifficultyInput.value = '<?php esc_attr_e( esc_js( get_option(Option::POW_DIFFICULTY) ) ); ?>';
-                            form.prepend(hashDifficultyInput);
-
-                            let hashNonceInput = document.createElement('input');
-                            hashNonceInput.type = 'hidden';
-                            hashNonceInput.classList.add('hashNonce');
-                            hashNonceInput.name = 'hashNonce';
-                            //hashNonceInput.id = 'hashNonce';
-                            hashNonceInput.value = '';
-                            form.prepend(hashNonceInput);
-
                             let passwordInputs = form.querySelectorAll("input[type='password']");
                             let hashPWFields = '';
                             passwordInputs.forEach(input => {
@@ -399,22 +321,35 @@ class Stamp
                                 hashPWFieldsInput.type = 'hidden';
                                 hashPWFieldsInput.classList.add('hashPWFields');
                                 hashPWFieldsInput.name = 'hashPWFields';
-                                //hashPWFieldsInput.id = 'hashPWFields';
                                 hashPWFieldsInput.value = btoa(hashPWFields);
                                 form.prepend(hashPWFieldsInput);
                             }
                         });
-
-                        initCaptcha();
                         setInterval( initCaptcha, <?php echo( esc_js( get_option( Option::POW_TIME_WINDOW ) ) ); ?> * 60000 );
                     }
                 }
-                window.addEventListener( 'load', function () {
+
+                function gdpr_recaptcha_no_click(e) {
+                    e.preventDefault();
+                }
+
+                function gdpr_recaptcha_no_key(e) {
+                    e.preventDefault();
+                }
+                function gdpr_recaptcha_no_down(e) {
+                    e.preventDefault();
+                }
+                document.addEventListener( 'click', gdpr_recaptcha_no_click, { capture: true });
+                document.addEventListener( 'mousedown', gdpr_recaptcha_no_down, { capture: true });
+                document.addEventListener( 'keydown', gdpr_recaptcha_no_key, { capture: true });
+
+                window.addEventListener( 'load', function gdpr_compliant_recaptcha_load () {
                     document.addEventListener( 'keydown', addStamp, { once : true } );
                     document.addEventListener( 'mousemove', addStamp, { once : true } );
                     document.addEventListener( 'scroll', addStamp, { once : true } );
                     document.addEventListener( 'click', addStamp, { once : true } );
                 } );
+
             </script>
             <?php
         }
@@ -431,6 +366,13 @@ class Stamp
      */
     public function my_plugin_assets() {
         wp_enqueue_script('recaptcha-gdpr-script', plugins_url( '/scripts/recaptcha-gdpr-pro.js', __DIR__ ), [], '1.0.0', true );
+        wp_localize_script( 'recaptcha-gdpr-script', 'gdpr_compliant_recaptcha',
+            array( 
+                'ajaxurl' => admin_url( 'admin-ajax.php' ),
+                'gdpr_stamp' => $this->get_stamp(),
+                'gdpr_difficulty' => get_option( Option::POW_DIFFICULTY ),
+            )
+	    );
     }
 
     /** Spam Check
@@ -442,19 +384,6 @@ class Stamp
             return $spam;
         }
 
-        $cf7form = \WPCF7_ContactForm::get_current();
-        
-        //The validation of the hashStamp is what this whole function is about.
-        //The stamp is used to determine whether a valid hash and a valid nonce is given.
-        //If either or are crap, we know that the input was manipulated.
-
-        if ( ! isset( $_POST[ 'hashStamp' ] ) ){
-            $spam = true;
-            return $spam;
-        }
-
-        $hash_stamp = filter_var( $_POST[ 'hashStamp' ], FILTER_SANITIZE_STRING );
-
         // SPAM CHECK #2: Now we check the stamp!
         if ( $this->plugin_spam ) {
             // Chatty Bots!
@@ -462,42 +391,44 @@ class Stamp
 
             if ( $submission ) {
                 $submission->add_spam_log( array(
-                    'agent' => 'hashcash',
-                    'reason' => 'The hashkey is wrong.',
+                    'agent' => 'hash key',
+                    'reason' => 'The hash key is wrong.',
                 ) );
             }
 
             return $spam; // There's no need to go on, we've got flies in the honey.
         }
 
-        // log that this puzzle has been used. 
-        // If the puzzle is not valid, it won't be be logged, as the function will return earlier
-        file_put_contents( get_option( Option::POW_STAMP_LOG ), $hash_stamp . "\n", FILE_APPEND | LOCK_EX );
-
         return $spam;
     }
 
-    /** Function to generate a stamp that can be invoked via ajax
+    /** Function to get a stamp that can be invoked via ajax
      * 
      */
-    public function get_stamp() {
-        
-        $ip = $this->get_client_ip();
-        $now = intval( time() / 60 );
-        
+    public function get_stamp_call() {
+
         // stamp = hash of time (in minutes) . user ip . salt value
-        $stamp = $this->hash_Values( $now . $ip . get_option( Option::POW_SALT ) );
+        $stamp = $this->get_stamp();
         
         $array_result = array(
             'stamp' => $stamp,
         );
-        
         // Make your array as json
         wp_send_json( $array_result );
 
         // Don't forget to stop execution afterward.
         wp_die();
 
+    }
+
+    /** Function to generate a stamp
+     * 
+     */
+    public function get_stamp() {
+        $ip = $this->get_client_ip();
+        $now = intval( time() / 60 );
+        $stamp = $this->hash_Values( $now . $ip . get_option( Option::POW_SALT ) );
+        return $stamp;
     }
 
     /** Attempt to determine the client's IP address
@@ -529,10 +460,39 @@ class Stamp
         return hash( 'sha256', $x );
     }
 
+    public function check_request() {
+
+        $file = ABSPATH . get_option( Option::POW_STAMP_LOG );
+        $lines = file( $file );
+        $line_count = count( $lines );
+        $stamp_found = false;
+        
+        for ( $i = $line_count - 1; $i >= 0; $i-- ) {
+            $data = json_decode( $lines[ $i ] );
+            // If client has been checked
+            $current_IP = $this->get_client_ip();
+            if ( isset( $data[ 1 ] ) && $data[ 1 ] === $current_IP  )
+            {
+                // If stamp is still valid
+                if( isset( $data[ 0 ] ) && $this->check_expiration( $data[ 0 ] ) ){
+                    $stamp_found = true;
+                }
+            }
+            
+            if ( $i < $line_count - 50 ) {
+                unset( $lines[ $i ] );
+            }
+        }
+        file_put_contents( $file, implode( '', $lines ) );
+        return $stamp_found;
+    
+    }
+
     /** checks validity, expiration, and difficulty target for a stamp
      * 
      */
-    private function check_stamp( $fields ) {
+    public function check_stamp() {
+        $fields = $_POST;
         //The validation of the hashStamp and the nonce is what this whole function is about.
         //The stamp is used to determine whether a valid hash and a valid nonce is given.
         //If either or are crap, we know that the input was manipulated.
@@ -555,17 +515,20 @@ class Stamp
         $this->print_debug_information( "nonce: $nonce" );
 
         $this->print_debug_information( "difficulty comparison: $client_difficulty vs " . get_option( Option::POW_DIFFICULTY ) );
-        if ( $client_difficulty != get_option( Option::POW_DIFFICULTY ) ) return false;
+        if ( $client_difficulty != get_option( Option::POW_DIFFICULTY ) ) wp_die();//return false;
 
         $expectedLength = strlen( $this->hash_Values( uniqid() ) );
-        $this->print_debug_information( "stamp size: " . strlen( $stamp ) . " expected: $expectedLength" );
-        if ( strlen( $stamp ) != $expectedLength ) return false;
+        if ( strlen( $stamp ) != $expectedLength ){
+            $this->print_debug_information( "stamp size: " . strlen( $stamp ) . " expected: $expectedLength" );
+            wp_die();//return false;
+        }
 
         if ( $this->check_expiration( $stamp ) ) {
             $this->print_debug_information( "PoW puzzle has not expired" );
         } else {
             $this->print_debug_information( "PoW puzzle expired" );
-            return false;
+            //return false;
+            wp_die();
         }
 
         // check the actual PoW
@@ -573,27 +536,36 @@ class Stamp
             $this->print_debug_information( "Difficulty target met." );
         } else {
             $this->print_debug_information( "Difficulty target was not met." );
-            return false;
+            //return false;
+            wp_die();
         }
 
         // check if this puzzle has already been used to submit a message
         $savedStamps = 0;
-        if ( ( $handle = fopen( get_option( Option::POW_STAMP_LOG ), "r" ) ) !== FALSE ) {
-            while ( ( $data = fgetcsv( $handle, 1000, "\n" ) ) !== FALSE ) {
-                if ( $data === $stamp ){
-                    return false;
+
+        if( file_exists(ABSPATH . get_option( Option::POW_STAMP_LOG )) ){
+            if ( ( $handle = new \SplFileObject( ABSPATH . get_option( Option::POW_STAMP_LOG ), "r" ) ) !== FALSE ) {
+                $handle->setFlags( \SplFileObject::SKIP_EMPTY );
+                $handle->seek( PHP_INT_MAX );
+                for ($i = $handle->key(); $i >= 0; $i--) {
+                    $handle->seek($i);
+                    $data = json_decode( $handle->fgets() );
+                    if ( isset( $data[ 0 ] ) && $data[ 0 ] === $stamp ){
+                        //return false;
+                        $this->print_debug_information( 'Stamp already used: ' . $stamp );
+                        wp_die();
+                    }
+                    ++$savedStamps;
                 }
-                ++$savedStamps;
+                $handle = null;
             }
-            fclose( $handle );
         }
 
-        // truncate the log if it starts getting long
-        if ( $savedStamps > 1000 ) {
-            file_put_contents( get_option( Option::POW_STAMP_LOG ), "$stamp\n" );
-        }
+        $dataset = json_encode( [ $stamp, $this->get_client_ip() ] );
+        file_put_contents( ABSPATH . get_option( Option::POW_STAMP_LOG ), $dataset . PHP_EOL, FILE_APPEND | LOCK_EX );
 
-        return true;
+        // Don't forget to stop execution afterwards.
+        wp_die();
     }
 
     /** check that the stamp is within our allowed time window
@@ -602,18 +574,20 @@ class Stamp
     private function check_expiration( $a_stamp ) {
         $tempnow = intval( time() / 60 );
         $ip = $this->get_client_ip();
-
+        $validated = false;
         // gen hashes for $tempnow - $tolerance to $tempnow + $tolerance
         for( $i = -1*get_option(Option::POW_TIME_WINDOW); $i < get_option(Option::POW_TIME_WINDOW); $i++) {
+            
             $this->print_debug_information( "checking $a_stamp versus " . $this->hash_Values( ( $tempnow - $i ) . $ip . get_option(Option::POW_SALT ) ) );
             if ( $a_stamp === $this->hash_Values( ( $tempnow + $i ) . $ip . get_option( Option::POW_SALT ) ) ) {
                 $this->print_debug_information( "stamp matched at " . $i . " minutes from now" );
-            return true;
+                $validated = true;
+                break;
             }
         }
 
         $this->print_debug_information( "stamp expired" );
-        return false;
+        return $validated;
     }
 
     /** check that the hash of the stamp + nonce meets the difficulty target

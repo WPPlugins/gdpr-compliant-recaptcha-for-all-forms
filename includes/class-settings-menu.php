@@ -175,7 +175,7 @@ class Settings_Menu
                                         ),
             Option::POW_STAMP_LOG => new Option( __( 'Directory for used puzzles', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                                     Option::STRING,
-                                                    'puzzles.txt',
+                                                    'gdpr_puzzles.txt',
                                                     __("<br>
                                                         <ol>
                                                             <li>Set this to a path and file name to store recently submitted puzzles</li>
