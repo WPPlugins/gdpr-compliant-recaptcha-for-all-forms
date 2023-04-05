@@ -258,3 +258,69 @@ async function findHash() {
 
   return true;
 }
+
+var stampLoaded = false;
+function initCaptcha(){
+    fetch(gdpr_compliant_recaptcha.ajaxurl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: 'action=get_stamp'
+    })
+    .then(function (response) {
+        return response.json();
+    })
+    .then(function (response) {
+        gdpr_compliant_recaptcha.gdpr_stamp = response.stamp;
+        findHash();
+    });
+
+}
+function addStamp(e){
+    if( ! stampLoaded){
+        stampLoaded = true;
+        findHash();
+
+        let forms = document.querySelectorAll('form');
+        //This is important to mark password fields. They shall not be posted to the inbox
+        forms.forEach(form => {
+            let passwordInputs = form.querySelectorAll("input[type='password']");
+            let hashPWFields = '';
+            passwordInputs.forEach(input => {
+                hashPWFields += input.getAttribute('name') + '\n';
+            });
+
+            if (hashPWFields !== '') {
+                let hashPWFieldsInput = document.createElement('input');
+                hashPWFieldsInput.type = 'hidden';
+                hashPWFieldsInput.classList.add('hashPWFields');
+                hashPWFieldsInput.name = 'hashPWFields';
+                hashPWFieldsInput.value = btoa(hashPWFields);
+                form.prepend(hashPWFieldsInput);
+            }
+        });
+        setInterval( initCaptcha, gdpr_compliant_recaptcha.gdpr_timeout * 60000 );
+    }
+}
+
+function gdpr_recaptcha_no_click(e) {
+    e.preventDefault();
+}
+
+function gdpr_recaptcha_no_key(e) {
+    e.preventDefault();
+}
+function gdpr_recaptcha_no_down(e) {
+    e.preventDefault();
+}
+document.addEventListener( 'click', gdpr_recaptcha_no_click, { capture: true });
+document.addEventListener( 'mousedown', gdpr_recaptcha_no_down, { capture: true });
+document.addEventListener( 'keydown', gdpr_recaptcha_no_key, { capture: true });
+
+window.addEventListener( 'load', function gdpr_compliant_recaptcha_load () {
+    document.addEventListener( 'keydown', addStamp, { once : true } );
+    document.addEventListener( 'mousemove', addStamp, { once : true } );
+    document.addEventListener( 'scroll', addStamp, { once : true } );
+    document.addEventListener( 'click', addStamp, { once : true } );
+} );
