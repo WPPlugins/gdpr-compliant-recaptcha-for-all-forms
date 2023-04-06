@@ -1,7 +1,7 @@
 window.onload = function(){
     document.querySelector('[data-slug="gdpr-compliant-recaptcha-for-all-forms"] .deactivate a').addEventListener('click', function(event){
       event.preventDefault();
-      var urlRedirect = document.querySelector('[data-slug="gdpr-compliant-recaptcha-for-all-forms"] a').getAttribute('href');
+      var urlRedirect = document.querySelector('[data-slug="gdpr-compliant-recaptcha-for-all-forms"] .deactivate a').getAttribute('href');
   
       // create form container
       var formContainer = document.createElement('div');
