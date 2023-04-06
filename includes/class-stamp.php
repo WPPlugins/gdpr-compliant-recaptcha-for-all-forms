@@ -35,9 +35,7 @@ class Stamp
     public function __construct()
     {
         add_action( 'init', [ $this, 'run' ] );
-        add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
         if( get_option( Option::POW_BLOCK_LOGIN ) ){
-            add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
             add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
             add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
             add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
@@ -56,12 +54,12 @@ class Stamp
      */
     public function run()
     {
-        if( ! is_user_logged_in() ){
-            add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call'] );
-            add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp'] );
-            add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
-            add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
-        }
+        add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call'] );
+        add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp'] );
+        add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call'] );
+        add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
+        add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
+        add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
     }
 
     /** If a post from elementor comes in 
@@ -96,94 +94,91 @@ class Stamp
      * 
      */
     public function check_submit( $wp = null, $fields, $ajax_handler = null  ){
-        if( ! is_user_logged_in() ){
-            $this->plugin_spam = false;
-            
-            // Process the spam check
-            if ( ! ( $this->check_request( ) ) ){
-                $this->print_debug_information( "Classified as spam" );
-                $this->plugin_spam = true;
-            }
-            
-            // Process the spam simulation
-            if ( get_option( Option::POW_SIMULATE_SPAM ) ){
-                $this->print_debug_information( "Spam simulated" );
-                $this->plugin_spam = true;
+        $this->plugin_spam = false;
+        
+        // Process the spam check
+        if ( ! ( $this->check_request( ) ) ){
+            $this->print_debug_information( "Classified as spam" );
+            $this->plugin_spam = true;
+        }
+        
+        // Process the spam simulation
+        if ( get_option( Option::POW_SIMULATE_SPAM ) ){
+            $this->print_debug_information( "Spam simulated" );
+            $this->plugin_spam = true;
+        }
+
+        if( $fields ){
+            // If message shall be saved before flagging
+            if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
+                || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
+            ){
+                $this->save_message( $fields );
+                $this->print_debug_information( "Message saved" );
             }
 
-            if( $fields ){
-                // If message shall be saved before flagging
-                if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
-                    || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
-                ){
-                    $this->save_message( $fields );
-                    $this->print_debug_information( "Message saved" );
-                }
-
-                // If message shall be flagged and message is spam
-                if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
-                    // Line by line for suffixes
-                    $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
-                    if ( count( $lines ) > 0 ){
-                        foreach ($lines as $line) {
-                            // Add the suffix to the respective posted technical field in order to flag this message as spam
-                            $args =  explode(":", $line);
-                            if ( count( $args ) == 2 ){
-                                if ( isset( $fields[ $args[ 0 ] ] ) ){
-                                    $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                                    $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                    $fields[ $field ] = $suffix . filter_var( $fields[ $field ], FILTER_SANITIZE_STRING );
-                                }
-                            }
-                        }
-                        $this->print_debug_information( "Fields flagged" );
-                    }
-                    // Line by line for new fields
-                    $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
-                    if ( count( $lines ) > 0 ){
-                        foreach ($lines as $line) {
-                            // Add the new field to the _POST array in order to flag this message as spam
-                            $args =  explode(":", $line);
-                            if ( count( $args ) == 2 ){
-                                
+            // If message shall be flagged and message is spam
+            if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
+                // Line by line for suffixes
+                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
+                if ( count( $lines ) > 0 ){
+                    foreach ($lines as $line) {
+                        // Add the suffix to the respective posted technical field in order to flag this message as spam
+                        $args =  explode(":", $line);
+                        if ( count( $args ) == 2 ){
+                            if ( isset( $fields[ $args[ 0 ] ] ) ){
                                 $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                                $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                $fields[ $field ] = $value;
+                                $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                                $fields[ $field ] = $suffix . filter_var( $fields[ $field ], FILTER_SANITIZE_STRING );
                             }
                         }
-                        $this->print_debug_information( "New flag fields added" );
                     }
+                    $this->print_debug_information( "Fields flagged" );
                 }
-
-                // If message shall be saved after flagging
-                if( get_option( Option::POW_SAVE_SPAM ) 
-                    && get_option( Option::POW_FLAG_SAVE ) 
-                    && $this->plugin_spam
-                ){
-                    $this->save_message( $fields );
-                    $this->print_debug_information( "Message saved" );
-                }
-            }
-
-            // If spam shall be blocked and message is spam
-            if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
-                // If not CF7 support + message stems from CF7 form
-                if( ! ( get_option( Option::POW_CF7 ) && isset( $fields['_wpcf7'] ) ) ){
-                    // Try to return to request page and indicate spam
-                    $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
-                    if( $wp ){
-                        echo( $error_message );
-                    }else{
-                        $ajax_handler->add_error( 'field_id', '<div class="dummy-error" style="display:none">error message</div>' );
-                        $ajax_handler->add_error_message( $error_message );
-                        $ajax_handler->is_success = false;
-                    } 
-                    $this->print_debug_information( "Spam blocked" );
-                    // block spam via exit
-                    exit;
+                // Line by line for new fields
+                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
+                if ( count( $lines ) > 0 ){
+                    foreach ($lines as $line) {
+                        // Add the new field to the _POST array in order to flag this message as spam
+                        $args =  explode(":", $line);
+                        if ( count( $args ) == 2 ){
+                            
+                            $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
+                            $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                            $fields[ $field ] = $value;
+                        }
+                    }
+                    $this->print_debug_information( "New flag fields added" );
                 }
             }
-            
+
+            // If message shall be saved after flagging
+            if( get_option( Option::POW_SAVE_SPAM ) 
+                && get_option( Option::POW_FLAG_SAVE ) 
+                && $this->plugin_spam
+            ){
+                $this->save_message( $fields );
+                $this->print_debug_information( "Message saved" );
+            }
+        }
+
+        // If spam shall be blocked and message is spam
+        if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
+            // If not CF7 support + message stems from CF7 form
+            if( ! ( get_option( Option::POW_CF7 ) && isset( $fields['_wpcf7'] ) ) ){
+                // Try to return to request page and indicate spam
+                $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
+                if( $wp ){
+                    echo( $error_message );
+                }else{
+                    $ajax_handler->add_error( 'field_id', '<div class="dummy-error" style="display:none">error message</div>' );
+                    $ajax_handler->add_error_message( $error_message );
+                    $ajax_handler->is_success = false;
+                } 
+                $this->print_debug_information( "Spam blocked" );
+                // block spam via exit
+                exit;
+            }
         }
         
         // Let wordpress do further processing
@@ -273,22 +268,6 @@ class Stamp
             $wpdb->prepare($query,$values)
         );
         $wpdb->query('COMMIT');
-    }
-
-    /** Adding a script to the header of each page. 
-     * It is not enqeued as within the script domain related variables 
-     * from backend have to be set dynamically
-    */
-    public function add_script_to_header(){
-        //Adds div on top-level that is displayed each when PoW is done in order to prevent the user from clicking the submit button
-        if( ! is_user_logged_in() ){
-            ?>
-            <script>
-
-
-            </script>
-            <?php
-        }
     }
 
     /** Initialize the shortcode to let CF7 know about Captcha.

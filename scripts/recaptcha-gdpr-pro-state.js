@@ -8,17 +8,10 @@ window.onload = function(){
       formContainer.style.backgroundColor = 'yellow';
       formContainer.setAttribute('id', 'deactivation-form-container');
       formContainer.innerHTML = `
-        <h2>Reason for deactivation</h2>
+        <h2>Problems with the plugin? Give us feedback and we'll fix it within days.</h2>
         <form id="deactivation-form">
-          <input type="radio" name="grp_reason_short" value="Deactivation for testing" id="reason1" />
-          <label for="reason1">Deactivation for testing</label><br>
-          <input type="radio" name="grp_reason_short" value="Plugin doesn't work" id="reason2" />
-          <label for="reason2">Plugin doesn't work</label><br>
-          <input type="radio" name="grp_reason_short" value="Found a better plugin" id="reason3" />
-          <label for="reason3">Found a better plugin</label><br>
-          <br>
           <textarea name="grp_reason_long" id="grp_reason_long" placeholder="Request for help, additional information, hints" maxlength="500" cols="80" rows="5"></textarea><br>
-          <input type="submit" value="Submit" id="gdpr_submit" />
+          <input type="submit" value="Deactivate" id="gdpr_submit" />
           <button id="cancel-deactivation">Cancel</button>
         </form>
         <style>
@@ -43,21 +36,10 @@ window.onload = function(){
       var deactivationForm = document.querySelector('#deactivation-form');
       deactivationForm.addEventListener('submit', function(event) {
         event.preventDefault();
-        let formData = new FormData();
-        let radioGroup = document.querySelectorAll('input[type="radio"][name="grp_reason_short"]');
-        let entry = false;
-        radioGroup.forEach(function(radio) {
-          if (radio.checked) {
-            formData.append('grp_reason_short', radio.value);
-            entry = true;
-          }
-        });
         let textarea = document.querySelector('textarea[name="grp_reason_long"]');
-        if (textarea.value.trim() !== '') {
+        if(textarea.value.trim() !== ''){
+          let formData = new FormData();
           formData.append('grp_reason_long', textarea.value);
-          entry = true;
-        }
-        if(entry){
           const xhr = new XMLHttpRequest();
           xhr.open('POST', 'https://programmiere.de/GDPRCompliantRecaptcha/update.php', true);
           xhr.onload = () => {
