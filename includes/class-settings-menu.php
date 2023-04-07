@@ -226,7 +226,7 @@ class Settings_Menu
         }
 			
         //Name the plugin
-        $this->plugin_name = __("ReCaptcha GDPR Compliant",'gdpr-compliant-recaptcha-for-all-forms');
+        $this->plugin_name = __("GDPR-Compliant ReCaptcha",'gdpr-compliant-recaptcha-for-all-forms');
 
         $this->update_settings();
 
@@ -299,10 +299,11 @@ class Settings_Menu
             'section_class' => 'recaptchaSectionInner',
         ];
         add_settings_section( Option::PREFIX . 'header_section', 
-                            __( 'Congratualations! If you see this page, the installation is finished and the plugin should block all spam right now! Do not forget, that the plugin is not working in your browser, as long as you are logged in with it. If you want to test the plugin (i.e. sending a form) you need to do so, in a separate browser session (i.e. log-off, or new browser-tab with a new session).
+                            __( '
                                 <ol>
-                                <li>If you face any problems or bugs, please give me a note in the support forum and I will fix them asap.</li>
-                                <li>If you are happy with this plugin, please rate it <a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">here</a>.</li>
+                                <li>The plugin is now active on all of your forms and logins.</li>
+                                <li>Facing problems? Give a note in the support forum and you will get help quickly.</li>
+                                <li>Happy with the plugin? Please rate it <a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">here</a>.</li>
                                 </ol>
                                 ', 
                                 'gdpr-compliant-recaptcha-for-all-forms' 

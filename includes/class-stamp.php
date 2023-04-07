@@ -54,9 +54,9 @@ class Stamp
      */
     public function run()
     {
-        add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call'] );
-        add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp'] );
-        add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call'] );
+        add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call' ] );
+        add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp' ] );
+        add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call' ] );
         add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
         add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
         add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);

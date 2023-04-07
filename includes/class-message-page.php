@@ -128,7 +128,7 @@ class Message_Page
             3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
         ];
         ?>
-        <h1><?php esc_html_e( $titles[ $messageType ] ); ?></h1><br>
+        <h1><?php $titles[ $messageType ]; ?></h1><br>
         <div class="action_bar">
             <?php $this->get_action_bar( $messageType ); ?>
         </div>
@@ -213,6 +213,20 @@ class Message_Page
                         location.reload();
                     }
                 });
+            }
+
+            function doDeleteAll( e ){
+                e.preventDefault();
+                var confirmed = confirm("<?php 
+                                            $currentTitle = $titles[ $messageType ];
+                                            _e( sprintf( 'You are about to delete all messages from \"%s\". Are you sure?', $currentTitle ) , 'gdpr-compliant-recaptcha-for-all-forms' ); 
+                                            ?>");
+
+                // If the user clicked "Yes", process the form
+                if (confirmed) {
+                    var search = document.querySelector('.messageSearch').value;
+                    deleteMessage( null, search );
+                }
             }
 
             function doMessageAction( e ){
@@ -606,9 +620,15 @@ class Message_Page
             <?php
         }
         ?>
-            </select>
-            <input type="button" class="ApplyButton" id="ApplyButton" name="ApplyButton" value="<?php _e( 'Apply', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doMessageAction(event);" />
-            <?php _e( 'Search', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>: <input type="text" class="messageSearch" name="messageSearch" /><br>
+        </select>
+        <input type="button" class="ApplyButton" id="ApplyButton" name="ApplyButton" value="<?php _e( 'Apply', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doMessageAction(event);" />
+        <?php
+        if( $messageType != 1 ){
+            ?>
+            <input type="button" class="DeleteAllButton" id="DeleteAllButton" name="DeleteAllButton" value="<?php _e( 'Delete all', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doDeleteAll(event);" />
+            <?php
+        }
+        _e( 'Search', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>: <input type="text" class="messageSearch" name="messageSearch" /><br>
         <?php
         return;
     }
@@ -697,7 +717,6 @@ class Message_Page
                 isset( $_POST[ 'search' ] )
                 && isset( $_POST[ 'search_nonce' ] )
                 && isset( $_POST[ 'messageType' ] ) 
-                && isset( $_POST[ 'messages' ] ) 
                 )
             ){
             $array_result = array(
@@ -713,41 +732,57 @@ class Message_Page
         $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
         $wpdb->query( 'START TRANSACTION' );
         $arrayVariable = json_decode(stripslashes($_POST['messages']));
-        
-        foreach( $arrayVariable as $raw_message ) {
-            parse_str( $raw_message, $message );
-            
-            if ( ! ( 
-                    isset( $message[ 'deleteNonce' ] )
-                    && isset( $message[ 'messsageID' ] )
-                    && wp_verify_nonce( $message[ 'deleteNonce' ], 'delete-message-'.$message[ 'messsageID' ].$message_type )
-                    )
-            ){
-                $array_result = array(
-                    'success' => 0,
-                    'error_message' => __( 'Delete action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-                );
-                wp_send_json($array_result);
-            }
-            $message_id = filter_var( $message[ 'messsageID' ], FILTER_VALIDATE_INT );
 
+        if( $arrayVariable ){
+            foreach( $arrayVariable as $raw_message ) {
+                parse_str( $raw_message, $message );
+                
+                if ( ! ( 
+                        isset( $message[ 'deleteNonce' ] )
+                        && isset( $message[ 'messsageID' ] )
+                        && wp_verify_nonce( $message[ 'deleteNonce' ], 'delete-message-'.$message[ 'messsageID' ].$message_type )
+                        )
+                ){
+                    $array_result = array(
+                        'success' => 0,
+                        'error_message' => __( 'Delete action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
+                    );
+                    wp_send_json($array_result);
+                }
+                $message_id = filter_var( $message[ 'messsageID' ], FILTER_VALIDATE_INT );
+
+                // Anfrage ausführen
+                $wpdb->query(
+                    $wpdb->prepare("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
+                                    WHERE rgm_id = %d
+                                    AND rgm_type = %d
+                                ", $message_id, $message_type
+                    )
+                );
+
+                // Anfrage ausführen
+                $wpdb->query(
+                    $wpdb->prepare( "DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd
+                                    WHERE rgm_id = %d
+                                ", $message_id
+                    )
+                );
+
+            }
+        }else{
             // Anfrage ausführen
             $wpdb->query(
                 $wpdb->prepare("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
-                                WHERE rgm_id = %d
-                                  AND rgm_type = %d
-                            ", $message_id, $message_type
+                                WHERE rgm_type = %d
+                            ", $message_type
                 )
             );
 
             // Anfrage ausführen
-            $wpdb->query(
-                $wpdb->prepare( "DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd
-                                WHERE rgm_id = %d
-                            ", $message_id
-                )
+            $wpdb->query("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
+                            LEFT JOIN " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm ON rgd.rgm_id = rgm.rgm_id
+                            WHERE rgm.rgm_id IS NULL"
             );
-
         }
         $wpdb->query( 'COMMIT') ;
 
