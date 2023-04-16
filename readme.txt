@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.2
-Stable tag: 2.0.5
+Stable tag: 2.1.0
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -75,6 +75,8 @@ I hope you enjoy using the plugin! If you are happy with it, I would be glad to 
 Use standard WordPress plugins page for deactivation and deletion of the plugin
 
 == Changelog ==
+= 2.1 =
+* Spam-check procedure optimized
 = 2.0 =
 * Complete code-rebuild
 * Shopping carts and all other elements from Woocommerce are now working with the plugin

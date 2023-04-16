@@ -59,7 +59,7 @@ class Settings_Menu
             Option::POW_MENU_POSITION => new Option( __( 'Messages Inbox Position', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                         Option::INT,
                                         0,
-                                        __("<br>Specifies on which position the messages inbox appears in the administration menu of worsdpress.<br>
+                                        __("<br>Specifies on which position the messages inbox appears in the administration menu of Wordpress.<br>
                                         The default '0' means that the menu appears on the last position. The positioning number considers also submenu entries of wordpress.<br>
                                         Thus a position like '40' in fact may result in a real position of 8.<br>
                                         Therefore you have to try a bit with the figures to get your preferred position.<br>

@@ -379,25 +379,32 @@ class Stamp
     public function check_request() {
 
         $file = ABSPATH . get_option( Option::POW_STAMP_LOG );
-        $lines = file( $file );
-        $line_count = count( $lines );
+        $versuche = 0;
         $stamp_found = false;
-        
-        for ( $i = $line_count - 1; $i >= 0; $i-- ) {
-            $data = json_decode( $lines[ $i ] );
-            // If client has been checked
-            $current_IP = $this->get_client_ip();
-            if ( isset( $data[ 1 ] ) && $data[ 1 ] === $current_IP  )
-            {
-                // If stamp is still valid
-                if( isset( $data[ 0 ] ) && $this->check_expiration( $data[ 0 ] ) ){
-                    $stamp_found = true;
+        while ($versuche < 50) { // Schleife für 3 Sekunden (30 * 100ms)
+            $lines = file( $file );
+            $line_count = count( $lines );
+            for ( $i = $line_count - 1; $i >= 0; $i-- ) {
+                $data = json_decode( $lines[ $i ] );
+                // If client has been checked
+                $current_IP = $this->get_client_ip();
+                if ( isset( $data[ 1 ] ) && $data[ 1 ] === $current_IP  )
+                {
+                    // If stamp is still valid
+                    if( isset( $data[ 0 ] ) && $this->check_expiration( $data[ 0 ] ) ){
+                        $stamp_found = true;
+                    }
+                }
+                
+                if ( $i < $line_count - 50 ) {
+                    unset( $lines[ $i ] );
                 }
             }
-            
-            if ( $i < $line_count - 50 ) {
-                unset( $lines[ $i ] );
-            }
+            if ( !$stamp_found ){
+                //error_log($versuche.' nicht gefunden');
+                $versuche++;
+                usleep(100000); // Pause für 100ms
+            } else break;
         }
         file_put_contents( $file, implode( '', $lines ) );
         return $stamp_found;
