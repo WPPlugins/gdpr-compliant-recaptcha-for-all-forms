@@ -381,7 +381,7 @@ class Stamp
         $file = ABSPATH . get_option( Option::POW_STAMP_LOG );
         $versuche = 0;
         $stamp_found = false;
-        while ($versuche < 50) { // Schleife für 3 Sekunden (30 * 100ms)
+        while ($versuche < 5) { // Schleife für 3 Sekunden (30 * 100ms)
             $lines = file( $file );
             $line_count = count( $lines );
             for ( $i = $line_count - 1; $i >= 0; $i-- ) {
@@ -403,7 +403,7 @@ class Stamp
             if ( !$stamp_found ){
                 //error_log($versuche.' nicht gefunden');
                 $versuche++;
-                usleep(100000); // Pause für 100ms
+                usleep(1000000); // Pause für 100ms
             } else break;
         }
         file_put_contents( $file, implode( '', $lines ) );
