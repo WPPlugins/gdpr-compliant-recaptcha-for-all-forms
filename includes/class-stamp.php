@@ -68,23 +68,27 @@ class Stamp
         // get fields using method in Form_Record class
         $this->pre_process_submission( null, $record, $ajax_handler );
     }
-
+    
     /** Pre-Process-variables */
     public function pre_process_submission( $wp = null, $record = null, $ajax_handler = null  ){
-        $fields = $_POST;
-        if( $record ){
-            if( ! $fields ){
-                $fields = new \StdClass();
+        if( ! is_admin() ){
+            $fields = $_POST;
+            if( $record ){
+                if( ! $fields ){
+                    $fields = new \StdClass();
+                }
+                // Get all fields of the elementor-form
+                $raw_fields = $record->get( 'fields' );
+                foreach ( $raw_fields as $id => $field ) {
+                    $fields[ $id ] = $field['value'];
+                }
             }
-            // Get all fields of the elementor-form
-            $raw_fields = $record->get( 'fields' );
-            foreach ( $raw_fields as $id => $field ) {
-                $fields[ $id ] = $field['value'];
+            // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
+            if( $fields && ! ( isset( $fields[ 'time' ] ) && count( $fields ) == 1 ) ){
+                return $this->check_submit( $wp, $fields, $ajax_handler );
+            }else{
+                return $wp;
             }
-        }
-        // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
-        if( $fields && ! ( isset( $fields[ 'time' ] ) && count( $fields ) == 1 ) ){
-            return $this->check_submit( $wp, $fields, $ajax_handler );
         }else{
             return $wp;
         }
@@ -295,26 +299,26 @@ class Stamp
      * 
      */
     public function recaptcha_gdpr_spam_check( $spam, $submission = null ) {
-
-        if ( $spam ) {
-            return $spam;
-        }
-
-        // SPAM CHECK #2: Now we check the stamp!
-        if ( $this->plugin_spam ) {
-            // Chatty Bots!
-            $spam = true;
-
-            if ( $submission ) {
-                $submission->add_spam_log( array(
-                    'agent' => 'hash key',
-                    'reason' => 'The hash key is wrong.',
-                ) );
+        if( ! is_admin() ){
+            if ( $spam ) {
+                return $spam;
             }
 
-            return $spam; // There's no need to go on, we've got flies in the honey.
-        }
+            // SPAM CHECK #2: Now we check the stamp!
+            if ( $this->plugin_spam ) {
+                // Chatty Bots!
+                $spam = true;
 
+                if ( $submission ) {
+                    $submission->add_spam_log( array(
+                        'agent' => 'hash key',
+                        'reason' => 'The hash key is wrong.',
+                    ) );
+                }
+
+                return $spam; // There's no need to go on, we've got flies in the honey.
+            }
+        }
         return $spam;
     }
 
