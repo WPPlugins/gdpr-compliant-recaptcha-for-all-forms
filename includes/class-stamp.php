@@ -477,7 +477,9 @@ class Stamp
                 $handle->seek( PHP_INT_MAX );
                 for ($i = $handle->key(); $i >= 0; $i--) {
                     $handle->seek($i);
-                    $data = json_decode( $handle->fgets() );
+                    $gets = $handle->current();
+                    $handle->next();
+                    $data = json_decode( $gets );
                     if ( isset( $data[ 0 ] ) && $data[ 0 ] === $stamp ){
                         wp_die();
                     }
