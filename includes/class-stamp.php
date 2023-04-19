@@ -392,7 +392,8 @@ class Stamp
                 $data = json_decode( $lines[ $i ] );
                 // If client has been checked
                 $current_IP = $this->get_client_ip();
-                if ( isset( $data[ 1 ] ) && $data[ 1 ] === $current_IP  )
+                //if ( isset( $data[ 1 ] ) && $data[ 1 ] ===   )
+                if ( isset( $data[ 1 ] ) && password_verify ( $current_IP , $data[ 1 ] )   )
                 {
                     // If stamp is still valid
                     if( isset( $data[ 0 ] ) && $this->check_expiration( $data[ 0 ] ) ){
@@ -478,8 +479,6 @@ class Stamp
                     $handle->seek($i);
                     $data = json_decode( $handle->fgets() );
                     if ( isset( $data[ 0 ] ) && $data[ 0 ] === $stamp ){
-                        //return false;
-                        $this->print_debug_information( 'Stamp already used: ' . $stamp );
                         wp_die();
                     }
                     ++$savedStamps;
@@ -488,7 +487,7 @@ class Stamp
             }
         }
 
-        $dataset = json_encode( [ $stamp, $this->get_client_ip() ] );
+        $dataset = json_encode( [ $stamp, password_hash( $this->get_client_ip(), PASSWORD_ARGON2I ) ] );
         file_put_contents( ABSPATH . get_option( Option::POW_STAMP_LOG ), $dataset . PHP_EOL, FILE_APPEND | LOCK_EX );
 
         // Don't forget to stop execution afterwards.
