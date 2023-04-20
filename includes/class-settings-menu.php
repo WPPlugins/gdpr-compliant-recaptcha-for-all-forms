@@ -447,7 +447,7 @@ class Settings_Menu
             add_settings_error(
                 Option::PREFIX . 'options',
                 'my-plugin-success',
-                __('Success! Your settings have been saved.', 'my-plugin'),
+                __('Success! Your settings have been saved.', 'gdpr-compliant-recaptcha-for-all-forms'),
                 'updated'
             );
         }

@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.2
-Stable tag: 2.1.4
+Stable tag: 2.1.5
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -90,6 +90,9 @@ If you recognize this behaviour, I would be glad if you gave me a notice in the 
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
 == Changelog ==
+= 2.1.5 =
+* Better resilience of the plugin
+* Javascript know is directly echoed from PHP, to save loading time
 = 2.1.4 =
 * Special thanks to the user vptcnt
 * Error 500 which appeard due to empty line reading in the stamp-log-file resolved

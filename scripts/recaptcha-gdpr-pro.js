@@ -251,11 +251,6 @@ async function findHash() {
     body: 'action=check_stamp&hashStamp=' + hashStamp + '&hashDifficulty=' + hashDifficulty + '&hashNonce=' + nonce
   })
   .then(function (response) {
-    // We have a valid nonce; enable the form submit button
-    /*document.removeEventListener ('keydown', gdpr_recaptcha_no_key, true);
-    document.removeEventListener ('click', gdpr_recaptcha_no_click, true);
-    document.removeEventListener ('mousedown', gdpr_recaptcha_no_down, true);*/
-    //SpamCheckProcessed = false;
   });
 
   return true;
@@ -316,10 +311,6 @@ function gdpr_recaptcha_no_key(e) {
 function gdpr_recaptcha_no_down(e) {
     e.preventDefault();
 }
-
-/*document.addEventListener( 'click', gdpr_recaptcha_no_click, { capture: true });
-document.addEventListener( 'mousedown', gdpr_recaptcha_no_down, { capture: true });
-document.addEventListener( 'keydown', gdpr_recaptcha_no_key, { capture: true });*/
 
 window.addEventListener( 'load', function gdpr_compliant_recaptcha_load () {
     document.addEventListener( 'keydown', addStamp, { once : true } );
