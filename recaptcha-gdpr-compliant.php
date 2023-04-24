@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 2.1.5
+	 * Version: 2.2.0
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -62,6 +62,7 @@
 		 */
 		private function __construct()
 		{
+			$this->activate();
 			$this->instance_stamp = new Stamp();
 			add_action( 'admin_init', [ $this, 'gdpr_compliant_recaptcha_state_assets'], 10, 1 );
 			add_action( 'activated_plugin', [ $this, 'activated' ] );
@@ -96,6 +97,8 @@
 			$table_name_mail = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
 			//Table for details for flexible amount of information
 			$table_name_details = $wpdb->prefix.'recaptcha_gdpr_details_rgd';
+			//Table for the spam-check-stamps
+			$table_name_stamp = $wpdb->prefix.'recaptcha_gdpr_stamp_rgs';
 			
 			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
 			//Check whether the table exists already
@@ -124,6 +127,22 @@
 					, rgd_attribute VARCHAR(21844)
 					, rgd_value VARCHAR(21844)
 					, PRIMARY KEY (rgd_id)
+					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+				");
+
+			}
+
+			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_stamp ) );
+			//Check whether the table exists already
+			if ( ! $wpdb->get_var( $query ) == $table_name_stamp ) {
+
+				$results = $wpdb->query( "
+					CREATE TABLE ".$table_name_stamp." (
+					rgs_id INT AUTO_INCREMENT NOT NULL
+					, rgs_ip VARCHAR(255)
+					, rgs_stamp VARCHAR(255)
+					, rgs_time DATETIME
+					, PRIMARY KEY (rgs_id)
 					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 				");
 

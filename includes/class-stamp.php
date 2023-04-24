@@ -300,62 +300,53 @@ class Stamp
 
         // Gets the leading number of bits from the string.
         function extractBits( hexString, numBits ) {
-        var bitString = '';
-        var numChars = Math.ceil( numBits / 4 );
-        for ( var i = 0; i < numChars; i++ ){
-            bitString = bitString + '' + hexInBin( hexString.charAt( i ) );
-        }
+            var bitString = '';
+            var numChars = Math.ceil( numBits / 4 );
+            for ( var i = 0; i < numChars; i++ ){
+                bitString = bitString + '' + hexInBin( hexString.charAt( i ) );
+            }
 
-        bitString = bitString.substr( 0, numBits );
-        return bitString;
+            bitString = bitString.substr( 0, numBits );
+            return bitString;
         }
 
         // Check if a given nonce is a solution for this stamp and difficulty
         // the $difficulty number of leading bits must all be 0 to have a valid solution.
         function checkNonce( difficulty, stamp, nonce ) {
-        var colHash = hashFunc( stamp + nonce );
-        var checkBits = extractBits( colHash, difficulty );
-        return ( checkBits == 0 );
+            var colHash = hashFunc( stamp + nonce );
+            var checkBits = extractBits( colHash, difficulty );
+            return ( checkBits == 0 );
         }
 
         function sleep( ms ) {
-        return new Promise( resolve => setTimeout( resolve, ms ) );
+            return new Promise( resolve => setTimeout( resolve, ms ) );
         }
 
         // Iterate through as many nonces as it takes to find one that gives us a solution hash at the target difficulty.
         async function findHash() {
-        //var hashStamp = gdpr_compliant_recaptcha.gdpr_stamp;
             var hashStamp = gdpr_compliant_recaptcha_stamp;
-            //var hashDifficulty = gdpr_compliant_recaptcha.gdpr_difficulty;
             var hashDifficulty = '<?php echo get_option( Option::POW_DIFFICULTY ); ?>';
 
             // Check to see if we already found a solution.
-            //var formNonce = gdpr_compliant_recaptcha.nonce;
-            var formNonce = gdpr_compliant_recaptcha_nonce;
+            /*var formNonce = gdpr_compliant_recaptcha_nonce;
 
             if ( formNonce && checkNonce( hashDifficulty, hashStamp, formNonce ) ) {
-
                 // We have a valid nonce; enable the form submit button
-                document.querySelector('.rcm-loading').style.display = 'none';
                 return true;
-            }
+            }*/
 
             nonce = 1;
 
             while( ! checkNonce( hashDifficulty, hashStamp, nonce ) ) {
                 nonce++;
                 if ( nonce % 10000 == 0 ) {
-                let remaining = Math.round( ( Math.pow( 2, hashDifficulty ) - nonce ) / 10000 );
-
-                // Don't peg the CPU and prevent the browser from rendering these updates
-                await sleep( 100 );
+                    let remaining = Math.round( ( Math.pow( 2, hashDifficulty ) - nonce ) / 10000 );
+                    // Don't peg the CPU and prevent the browser from rendering these updates
+                    await sleep( 100 );
                 }
             }
-            
-            //gdpr_compliant_recaptcha.nonce = nonce;
             gdpr_compliant_recaptcha_nonce = nonce;
             
-            //fetch(gdpr_compliant_recaptcha.ajaxurl, {
             fetch('<?php echo admin_url( 'admin-ajax.php' ); ?>', {
                 method: 'POST',
                 headers: {
@@ -371,7 +362,6 @@ class Stamp
 
         var stampLoaded = false;
         function initCaptcha(){
-            //fetch(gdpr_compliant_recaptcha.ajaxurl, {
             fetch('<?php echo admin_url( 'admin-ajax.php' ); ?>', {
                 method: 'POST',
                 headers: {
@@ -383,7 +373,6 @@ class Stamp
                 return response.json();
             })
             .then(function (response) {
-                //gdpr_compliant_recaptcha.gdpr_stamp = response.stamp;
                 gdpr_compliant_recaptcha_stamp = response.stamp;
                 findHash();
             });
@@ -671,7 +660,7 @@ class Stamp
      */
     public function get_stamp_call() {
 
-        // stamp = hash of time (in minutes) . user ip . salt value
+        // stamp = hash of user ip . salt value
         $stamp = $this->get_stamp();
         
         $array_result = array(
@@ -690,8 +679,7 @@ class Stamp
      */
     public function get_stamp() {
         $ip = $this->get_client_ip();
-        $now = intval( time() / 60 );
-        $stamp = $this->hash_Values( $now . $ip . get_option( Option::POW_SALT ) );
+        $stamp = $this->hash_Values( $ip . get_option( Option::POW_SALT ) );
         return $stamp;
     }
 
@@ -721,46 +709,35 @@ class Stamp
      * 
      */
     private function hash_Values( $x ) {
-        return hash( 'sha256', $x );
+        return hash( 'sha256', $x, false );
     }
 
     public function check_request() {
+        global $wpdb;
 
         $file = ABSPATH . get_option( Option::POW_STAMP_LOG );
         $versuche = 0;
         $stamp_found = false;
         while ($versuche < 5) { // Schleife für 3 Sekunden (30 * 100ms)
-            $line_count = 0;
-            $lines = null;
-            if ( file_exists( $file ) ){
-                $lines = file( $file );
-                if ( $lines ) $line_count = count( $lines );
-            } else $line_count = 0;
-            for ( $i = $line_count - 1; $i >= 0; $i-- ) {
-                $data = json_decode( $lines[ $i ] );
-                // If client has been checked
-                $current_IP = $this->get_client_ip();
-                if ( isset( $data[ 1 ] ) && password_verify ( $current_IP , $data[ 1 ] )   )
-                {
-                    // If stamp is still valid
-                    if( isset( $data[ 0 ] ) && $this->check_expiration( $data[ 0 ] ) ){
-                        $stamp_found = true;
-                    }
-                }
-                
-                if ( $i < $line_count - 50 ) {
-                    unset( $lines[ $i ] );
-                }
+            $rows = $wpdb->get_results(
+                $wpdb->prepare("
+                        SELECT 1 as valid
+                          FROM " . $wpdb->prefix . "recaptcha_gdpr_stamp_rgs
+                         WHERE rgs_ip = %s", $this->hash_Values( $this->get_client_ip() )
+                )
+            );
+            $valid = 0;
+            foreach ( $rows as $row ) {
+                $valid = $row->valid;
             }
-            if ( !$stamp_found ){
+            if ( ! $valid ){
                 $versuche++;
                 usleep(1000000); // Pause für 100ms
             } else {
-                file_put_contents ( $file, implode( '', $lines ) );
                 break;
             } 
         }
-        return $stamp_found;
+        return $valid;
     
     }
 
@@ -799,10 +776,10 @@ class Stamp
             wp_die();//return false;
         }
 
-        if ( $this->check_expiration( $stamp ) ) {
-            $this->print_debug_information( "PoW puzzle has not expired" );
+        if ( $this->validate_stamp( $stamp ) ) {
+            $this->print_debug_information( "Stamp is correct" );
         } else {
-            $this->print_debug_information( "PoW puzzle expired" );
+            $this->print_debug_information( "Stamp is incorrect" );
             //return false;
             wp_die();
         }
@@ -816,50 +793,40 @@ class Stamp
             wp_die();
         }
 
-        // check if this puzzle has already been used to submit a message
-        $savedStamps = 0;
-
-        if( file_exists(ABSPATH . get_option( Option::POW_STAMP_LOG )) ){
-            if ( ( $handle = new \SplFileObject( ABSPATH . get_option( Option::POW_STAMP_LOG ), "r" ) ) !== FALSE ) {
-                $handle->setFlags( \SplFileObject::SKIP_EMPTY );
-                $handle->seek( PHP_INT_MAX );
-                for ($i = $handle->key(); $i >= 0; $i--) {
-                    $handle->seek($i);
-                    $gets = $handle->current();
-                    $handle->next();
-                    $data = json_decode( $gets );
-                    if ( isset( $data[ 0 ] ) && $data[ 0 ] === $stamp ){
-                        wp_die();
-                    }
-                    ++$savedStamps;
-                }
-                $handle = null;
-            }
-        }
-
-        $dataset = json_encode( [ $stamp, password_hash( $this->get_client_ip(), PASSWORD_ARGON2I ) ] );
-        file_put_contents( ABSPATH . get_option( Option::POW_STAMP_LOG ), $dataset . PHP_EOL, FILE_APPEND | LOCK_EX );
-
+        global $wpdb;
+        $hashedIP = $this->hash_Values( $this->get_client_ip() );
+        // Delete all lines which are older than the predefined time limit + 2 minutes buffer time
+        // ... or which are available for the current IP already
+        $wpdb->query(
+            $wpdb->prepare( "DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_stamp_rgs
+                            WHERE rgs_time < NOW() - INTERVAL %d MINUTE", get_option(Option::POW_TIME_WINDOW) + 2
+            )
+        );
+        // Insert the information about the successful spam-check (stamp + hashed IP-adress )
+        // The hashed IP-adress doesn't need salt, as a reverse-engineering like using password-lists is impossible
+        $wpdb->query(
+            $wpdb->prepare( "INSERT INTO ".$wpdb->prefix."recaptcha_gdpr_stamp_rgs (
+                                rgs_ip,
+                                rgs_stamp,
+                                rgs_time
+                             )
+                             VALUES(%s, %s, NOW())
+                            ", $hashedIP, $stamp
+            )
+        );
         // Don't forget to stop execution afterwards.
         wp_die();
     }
 
-    /** check that the stamp is within our allowed time window
-     *  this function also implicitly validates that the IP address and salt match
+    /** check that the stamp was manipulated
+     *  
      */
-    private function check_expiration( $a_stamp ) {
-        $tempnow = intval( time() / 60 );
+    private function validate_stamp( $a_stamp ) {
         $ip = $this->get_client_ip();
         $validated = false;
-        // gen hashes for $tempnow - $tolerance to $tempnow + $tolerance
-        for( $i = -1*get_option(Option::POW_TIME_WINDOW); $i < get_option(Option::POW_TIME_WINDOW); $i++) {
-            
-            $this->print_debug_information( "checking $a_stamp versus " . $this->hash_Values( ( $tempnow - $i ) . $ip . get_option(Option::POW_SALT ) ) );
-            if ( $a_stamp === $this->hash_Values( ( $tempnow + $i ) . $ip . get_option( Option::POW_SALT ) ) ) {
-                $this->print_debug_information( "stamp matched at " . $i . " minutes from now" );
-                $validated = true;
-                break;
-            }
+        // gen hash for ip & salt
+        if ( $a_stamp === $this->hash_Values( $ip . get_option( Option::POW_SALT ) ) ) {
+            $validated = true;
         }
 
         $this->print_debug_information( "stamp expired" );
