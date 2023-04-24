@@ -45,15 +45,16 @@ class Uninstall
         }
 
         global $wpdb;
-        $table_name_mail = 'recaptcha_gdpr_message_rgm';
-        $table_name_details = 'recaptcha_gdpr_details_rgd';
+        $table_name_mail = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
+        $table_name_details = $wpdb->prefix.'recaptcha_gdpr_details_rgd';
+        $table_name_stamp = $wpdb->prefix.'recaptcha_gdpr_stamp_rgs';
 
         $query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
 
-        if ( ! $wpdb->get_var( $query ) == $table_name_mail ) {
+        if ( $wpdb->get_var( $query ) == $table_name_mail ) {
 
             $results = $wpdb->query( "
-                    DROP TABLE ".$wpdb->prefix."recaptcha_gdpr_message_rgm;
+                    DROP TABLE ".$table_name_mail.";
             " );
 
         }
@@ -61,10 +62,19 @@ class Uninstall
         
         $query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_details ) );
 
-        if ( ! $wpdb->get_var( $query ) == $table_name_details ) {
+        if ( $wpdb->get_var( $query ) == $table_name_details ) {
 
             $results = $wpdb->query( "
-                DROP TABLE ".$wpdb->prefix."recaptcha_gdpr_details_rgd;
+                DROP TABLE ".$table_name_details.";
+            " );
+        }
+
+        $query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_stamp ) );
+
+        if ( $wpdb->get_var( $query ) == $table_name_stamp ) {
+
+            $results = $wpdb->query( "
+                DROP TABLE ".$table_name_stamp.";
             " );
         }
     }
