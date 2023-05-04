@@ -779,7 +779,7 @@ class Message_Page
             );
 
             // Anfrage ausführen
-            $wpdb->query("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
+            $wpdb->query("DELETE rgd FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
                             LEFT JOIN " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm ON rgd.rgm_id = rgm.rgm_id
                             WHERE rgm.rgm_id IS NULL"
             );
