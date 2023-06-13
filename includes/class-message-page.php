@@ -16,7 +16,7 @@ class Message_Page
     /** Get an instance of the class
      * 
      */
-    public static function getInstance(): Message_Page
+    public static function getInstance()
     {
         require_once dirname( __FILE__ ) . '/class-option.php';
 
@@ -75,7 +75,7 @@ class Message_Page
             __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
             'edit_pages',
             Option::PREFIX . 'messages',
-            [$this, 'message_page'],
+            [$this, 'message_page']
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
 
@@ -85,7 +85,7 @@ class Message_Page
             __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
             'edit_pages',
             Option::PREFIX . 'spam',
-            [$this, 'spam_page'],
+            [$this, 'spam_page']
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
 
@@ -95,7 +95,7 @@ class Message_Page
             __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
             'edit_pages',
             Option::PREFIX . 'trash',
-            [ $this, 'trash_page' ],
+            [ $this, 'trash_page' ]
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles' ] );
     }
@@ -125,7 +125,7 @@ class Message_Page
         $titles = [
             1 => __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
             2 => __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
+            3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' )
         ];
         ?>
         <h1><?php $titles[ $messageType ]; ?></h1><br>

@@ -19,7 +19,7 @@ class Stamp
     /** Get an instance of the class
      * 
      */
-    public static function getInstance(): Message_Page
+    public static function getInstance()
     {
         require_once dirname( __FILE__ ) . '/class-option.php';
 
@@ -34,21 +34,33 @@ class Stamp
      */
     public function __construct()
     {
-        add_action( 'init', [ $this, 'run' ] );
-        add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
-        if( get_option( Option::POW_BLOCK_LOGIN ) ){
-            add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
-            add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
-            add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
-            add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
-            add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
+        $ip_whitelisted = false;
+        $client_ip = $this->get_client_ip();
+        //Check whether the IP is whitelisted
+        $lines = preg_split('/\n|\r/', get_option( Option::POW_IP_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
+        if ( count( $lines ) > 0 ){
+            foreach ($lines as $line) {
+                $client_ip == trim ( $line ) ? $ip_whitelisted = true : null;
+            }
         }
-        add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
-        add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
-        add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
-        add_action( 'wpcf7_init', [ $this, 'recaptcha_gdpr_init'], 10 );
-        if( defined( 'ELEMENTOR_PATH' ) ){
-            add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
+        //If the client-IP is whitelisted, stop the further processing
+        if( ! $ip_whitelisted ) {
+            add_action( 'init', [ $this, 'run' ] );
+            add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
+            if( get_option( Option::POW_BLOCK_LOGIN ) ){
+                add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
+                add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
+                add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
+                add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
+                add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
+            }
+            add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
+            add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
+            add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
+            add_action( 'wpcf7_init', [ $this, 'recaptcha_gdpr_init'], 10 );
+            if( defined( 'ELEMENTOR_PATH' ) ){
+                add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
+            }
         }
     }
 
@@ -701,7 +713,7 @@ class Stamp
         elseif ( getenv( 'REMOTE_ADDR' ) )
             $client =  getenv( 'REMOTE_ADDR' );
 
-        $client.= getenv( 'HTTP_USER_AGENT' );
+        //$client.= getenv( 'HTTP_USER_AGENT' );
         return $client;
     }
 

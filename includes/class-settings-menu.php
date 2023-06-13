@@ -26,7 +26,7 @@ class Settings_Menu
     /** Get an instance of the class
      * 
      */
-    public static function getInstance(): Settings_Menu
+    public static function getInstance()
     {
         require_once dirname( __FILE__ ) . '/class-option.php';
 
@@ -45,6 +45,8 @@ class Settings_Menu
     }
 
     public function prepare_options(){
+        //$boolOptionType = Option::BOOL;
+        $POW_SAVE_SPAM_LABEL = sprintf(__( "If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM );
         $this->options = [
             Option::POW_SAVE_SPAM => new Option( __( 'Save spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                             Option::BOOL,
@@ -70,6 +72,11 @@ class Settings_Menu
                                                 true,
                                                 __( "If you want to block spam. If you want to flag spam, usually you will not block spam", 'gdpr-compliant-recaptcha-for-all-forms' )
                                             ),
+            Option::POW_IP_WHITELIST => new Option( __( 'IP-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                                            Option::TEXT,
+                                            true,
+                                            __( "Add line by line and without seperator IPs, that you wish to whitelist. Example: <br> <br>192.0.0.1<br>241.x.x.xxx<br>...", 'gdpr-compliant-recaptcha-for-all-forms' )
+                                        ),
             Option::POW_CF7 => new Option( __( 'Contcat Form 7 support', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                     Option::BOOL,
                                     true,
@@ -255,7 +262,7 @@ class Settings_Menu
     /**  Get links for settings page
      * 
      */
-    public function get_action_links( array $links ): array
+    public function get_action_links( $links )
     {
         return array_merge( ['settings' => sprintf( '<a href="options-general.php%s">%s</a>', Option::PAGE_QUERY, __( 'Settings', 'gdpr-compliant-recaptcha-for-all-forms' ) )], $links );
     }
@@ -310,8 +317,7 @@ class Settings_Menu
                             ),
                             [],
                             Option::PREFIX . 'options',
-                            $args,
-
+                            $args
         );
 
         foreach ( $this->options as $key => $option ) {
@@ -336,23 +342,24 @@ class Settings_Menu
     /** Retrieving the value for each option on the settings page for the plugin
      *
      */
-    private function get_option_value( string $id )
+    private function get_option_value( $id )
     {
-        return $this->options[ $id ]->getValue() ?? '';
+        return isset($this->options[$id]) ? $this->options[$id]->getValue() : '';
     }
 
     /** Retrieving the hint for each option on the settings page for the plugin
      *
      */
-    private function get_option_hint( string $id )
+    private function get_option_hint( $id )
     {
-        return $this->options[ $id ]->getHint() ?? '';
+        $hint = $this->options[ $id ]->getHint();
+        return isset( $hint ) ? $hint : '';
     }
 
     /** Insert the input fields on the admins page of the plugin
      *
      */
-    public function display_input( array $atts )
+    public function display_input( $atts )
     {
         $key = $atts['key'];
         $type = $atts['type'];
@@ -456,7 +463,7 @@ class Settings_Menu
     /** Filter special chars if not int
      * 
      */
-    private function get_option_filter( int $type ): int
+    private function get_option_filter( $type )
     {
         $filter="";
         if ( $type === Option::INT ){

@@ -89,6 +89,9 @@ class Option
     const POW_MENU_POSITION = self::PREFIX . 'pow_menu_position';
 
     /** @var string */
+    const POW_IP_WHITELIST = self::PREFIX . 'pow_ip_whitelist';
+
+    /** @var string */
     const HASH = self::PREFIX . 'hash';
 
     /** @var string */
@@ -110,7 +113,7 @@ class Option
      * @param string $name
      * @param int $type
      */
-    public function __construct(string $name, int $type, string $default, string $hint)
+    public function __construct($name, $type, $default, $hint)
     {
         $this->name = "<h2><b>".$name."</b></h2>";
         $this->type = $type;
@@ -122,7 +125,7 @@ class Option
     /**
      * @return string
      */
-    public function getName(): string
+    public function getName()
     {
         return $this->name;
     }
@@ -130,7 +133,7 @@ class Option
     /**
      * @return int
      */
-    public function getType(): int
+    public function getType()
     {
         return $this->type;
     }
@@ -138,7 +141,7 @@ class Option
     /**
      * @return string
      */
-    public function getDefault(): string
+    public function getDefault()
     {
         return $this->default;
     }
@@ -146,7 +149,7 @@ class Option
     /**
      * @return string
      */
-    public function getHint(): string
+    public function getHint()
     {
         return $this->hint;
     }
