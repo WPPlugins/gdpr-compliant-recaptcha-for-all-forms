@@ -58,6 +58,7 @@ class Stamp
             add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
             add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
             add_action( 'wpcf7_init', [ $this, 'recaptcha_gdpr_init'], 10 );
+            add_filter( 'tcb_before_api_subscribe_data', [ $this, 'pre_process_thrive'], 1, 1 );
             if( defined( 'ELEMENTOR_PATH' ) ){
                 add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
             }
@@ -76,6 +77,12 @@ class Stamp
         //add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
     }
 
+    /** If a post from thrive architect comes in 
+    */
+    public function pre_process_thrive( $wp ){
+        return $this->pre_process_submission( $wp, null, null, 1 );
+    }
+
     /** If a post from elementor comes in 
     */
     public function pre_process_elementor( $record, $ajax_handler ){
@@ -84,8 +91,8 @@ class Stamp
     }
     
     /** Pre-Process-variables */
-    public function pre_process_submission( $wp = null, $record = null, $ajax_handler = null  ){
-        if( ! is_admin() ){
+    public function pre_process_submission( $wp = null, $record = null, $ajax_handler = null, $is_thrive = null  ){
+        if( ! is_admin() || $is_thrive ){
             $fields = $_POST;
             if( $record ){
                 if( ! $fields ){
@@ -97,6 +104,7 @@ class Stamp
                     $fields[ $id ] = $field['value'];
                 }
             }
+            
             // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
             if( $fields && ! ( isset( $fields[ 'time' ] ) && count( $fields ) == 1 ) ){
                 return $this->check_submit( $wp, $fields, $ajax_handler );
@@ -442,7 +450,7 @@ class Stamp
     /** Check whether a valid stamp and nonce are given
      * 
      */
-    public function check_submit( $wp = null, $fields, $ajax_handler = null  ){
+    public function check_submit( $wp = null, $fields = null, $ajax_handler = null  ){
         $this->plugin_spam = false;
         
         // Process the spam check
