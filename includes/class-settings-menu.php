@@ -180,20 +180,6 @@ class Settings_Menu
                                                     <br>By default, this salt is generated as a hash from the point in time of your installation",
                                                     'gdpr-compliant-recaptcha-for-all-forms' )
                                         ),
-            Option::POW_STAMP_LOG => new Option( __( 'Directory for used puzzles', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                                    Option::STRING,
-                                                    'gdpr_puzzles.txt',
-                                                    __("<br>
-                                                        <ol>
-                                                            <li>Set this to a path and file name to store recently submitted puzzles</li>
-                                                            <li>The current dir is the root directory of your Wordpress installation</li>
-                                                            <li>Used hash-puzzles are saved and will not be re-used anymore</li> 
-                                                            <li>This mechanism is important to avoid spamming during the period of validity of a puzzle, after it has been solved</li>
-                                                            <li>Every 1000 entries the file is reseted</li>
-                                                        </ol>",
-                                                        'gdpr-compliant-recaptcha-for-all-forms'
-                                                        )
-                                                ),
             Option::POW_TIME_WINDOW => new Option( __( 'Time Window', 'gdpr-compliant-recaptcha-for-all-forms' ),
                                                         Option::INT,
                                                         10,

@@ -47,9 +47,6 @@ class Option
     const POW_SALT = self::PREFIX . 'pow_salt';
 
     /** @var string */
-    const POW_STAMP_LOG = self::PREFIX . 'pow_stamp_log';
-
-    /** @var string */
     const POW_DIFFICULTY = self::PREFIX . 'pow_difficulty';
 
     /** @var string */

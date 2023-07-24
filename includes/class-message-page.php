@@ -685,6 +685,7 @@ class Message_Page
                               AND ( rgd.rgd_attribute LIKE CONCAT('%',%s,'%')
                                     OR rgd.rgd_value LIKE CONCAT('%',%s,'%')
                                   )
+                            ORDER BY rgm.rgm_date DESC
                             LIMIT %d, %d
                            ", $messageType, $search, $search, $start, $pages
             )

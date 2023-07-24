@@ -77,8 +77,6 @@ class Stamp
         add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp' ] );
         add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call' ] );
         add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
-        //add_action( 'wp_enqueue_scripts', [ $this, 'my_plugin_assets'] );
-        //add_action( "login_enqueue_scripts", [ $this, 'my_plugin_assets']);
     }
 
     /** If a post from Forminator comes in 
@@ -383,16 +381,15 @@ class Stamp
                 })
                 .then(function (response) {
                     gdpr_compliant_recaptcha_stamp = response.stamp;
-                    this.findHash();
+                    gdpr_compliant_recaptcha.findHash();
                 });
 
             },
 
-            addStamp : function(e){
-                if( ! this.stampLoaded){
-                    this.stampLoaded = true;
-                    gdpr_compliant_recaptcha.findHash();
-
+            addFirstStamp : function(e){
+                if( ! gdpr_compliant_recaptcha.stampLoaded){
+                    gdpr_compliant_recaptcha.stampLoaded = true;
+                    gdpr_compliant_recaptcha.initCaptcha();
                     let forms = document.querySelectorAll('form');
                     //This is important to mark password fields. They shall not be posted to the inbox
                     forms.forEach(form => {
@@ -411,15 +408,16 @@ class Stamp
                             form.prepend(hashPWFieldsInput);
                         }
                     });
-                    setInterval( this.initCaptcha, <?php echo esc_js( get_option( Option::POW_TIME_WINDOW ) ); ?> * 60000 );
+                    //As the bots are so lame, this isn't required currently. If a first breaktrough is reported, it can be released
+                    setInterval( gdpr_compliant_recaptcha.initCaptcha, <?php echo esc_js( get_option( Option::POW_TIME_WINDOW ) ); ?> * 60000 );
                 }
             }
         }
         window.addEventListener( 'load', function gdpr_compliant_recaptcha_load () {
-            document.addEventListener( 'keydown', gdpr_compliant_recaptcha.addStamp, { once : true } );
-            document.addEventListener( 'mousemove', gdpr_compliant_recaptcha.addStamp, { once : true } );
-            document.addEventListener( 'scroll', gdpr_compliant_recaptcha.addStamp, { once : true } );
-            document.addEventListener( 'click', gdpr_compliant_recaptcha.addStamp, { once : true } );
+            document.addEventListener( 'keydown', gdpr_compliant_recaptcha.addFirstStamp, { once : true } );
+            document.addEventListener( 'mousemove', gdpr_compliant_recaptcha.addFirstStamp, { once : true } );
+            document.addEventListener( 'scroll', gdpr_compliant_recaptcha.addFirstStamp, { once : true } );
+            document.addEventListener( 'click', gdpr_compliant_recaptcha.addFirstStamp, { once : true } );
         } );
         </script>
         <?php
@@ -620,20 +618,6 @@ class Stamp
         add_filter( 'wpcf7_spam', [ $this, 'recaptcha_gdpr_spam_check'], 10, 2 );
     }
 
-    /** Include the Javascript for proof of work calculation on the client-side
-     */
-    public function my_plugin_assets() {
-        wp_enqueue_script('recaptcha-gdpr-script', plugins_url( '/scripts/recaptcha-gdpr-pro.js', __DIR__ ), [], '1.0.0', true );
-        wp_localize_script( 'recaptcha-gdpr-script', 'gdpr_compliant_recaptcha',
-            array( 
-                'ajaxurl' => admin_url( 'admin-ajax.php' ),
-                'gdpr_stamp' => $this->get_stamp(),
-                'gdpr_difficulty' => get_option( Option::POW_DIFFICULTY ),
-                'gdpr_timeout' => esc_js( get_option( Option::POW_TIME_WINDOW ) ),
-            )
-	    );
-    }
-
     /** Spam Check
      * 
      */
@@ -721,9 +705,7 @@ class Stamp
     public function check_request() {
         global $wpdb;
 
-        $file = ABSPATH . get_option( Option::POW_STAMP_LOG );
         $versuche = 0;
-        $stamp_found = false;
         while ($versuche < 5) { // Schleife für 3 Sekunden (30 * 100ms)
             $rows = $wpdb->get_results(
                 $wpdb->prepare("
