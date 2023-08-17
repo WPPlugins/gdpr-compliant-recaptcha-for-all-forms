@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.2
-Stable tag: 2.3.3
+Stable tag: 2.4
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -47,7 +47,7 @@ It has a lot of options on the one hand and comes with a well balanced default c
 
 == Examples other Plugins ==
 * Forminator
-* Thrive Architect
+* Thrive Architect & Thrive Apprentice
 * WPForms
 * Fluent Forms
 * Contact Form 7
@@ -92,6 +92,13 @@ If you recognize this behaviour, I would be glad if you gave me a notice in the 
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
 == Changelog ==
+= 2.4 =
+* Dashboard widged for the inbox added (has to be activated in the administration area)
+* Style for the administration area renewed
+* New option to disable/able the spam protection for logged-in users
+* Support for Thrive Apprentice added
+* Removed CF7 support-option, as CF7 is supported anyway
+* Order auf messages in the inbox changed (now starting with the most current one)
 = 2.3.3 =
 * Bug with blocked entries solved
 = 2.3.2 =

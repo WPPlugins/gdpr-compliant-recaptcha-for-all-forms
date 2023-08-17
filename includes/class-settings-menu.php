@@ -46,164 +46,224 @@ class Settings_Menu
 
     public function prepare_options(){
         //$boolOptionType = Option::BOOL;
-        $POW_SAVE_SPAM_LABEL = sprintf(__( "If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM );
+        $POW_SAVE_SPAM_LABEL = sprintf( __( "If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM );
+
+        $text_block = __( <<<EOT
+            If you want to block spam. If you want to flag spam, usually you will not block spam
+            EOT, 'gdpr-compliant-recaptcha-for-all-forms' );
+
+        $text_flag = sprintf(  __( <<<EOT
+            If you just want to flag spam messages in a specific field or by creating a new field instead of blocking them
+            %s In this case you should disable 'Block spam'
+            %s This could be useful for example, if your message are routed to your mail-adress and you still want to get all mails,
+            %s but spam messages shall be flagged respectively and you use your mail programm to order the flagged mails into a spam folder
+            EOT, 'gdpr-compliant-recaptcha-for-all-forms'), '<br>', '<br>', '<br>' );
+
+        $text_flag_suffixes = sprintf( __( <<<EOT
+            %sThe purpose:%s With this option you can specify how spam shall be flagged. The flagging works by adding a suffix (i.e. "[spam]") to the value of a certain field (i.e. a subject field) from a specific source of submission (i.e. your contact form).
+            %sFor example the subject "New contact request", that is submitted with the field "subject" of the contact form, can be changed to "[spam]New contact request" if the submission is classified as spam.
+            %sIn your email-client you can use this suffix to create a rule for shifting spam mails into the spam folder.
+            %s
+            %s%sHow it works:%s In order to flag spam via suffix just enter the combination of fieldname and suffix into this textbox.
+            %sThe fieldname has to be the specific technical fieldname of the message which you want to flag
+            %sIf you don't know the exact technical fieldnames of the respective form, you can get them this way:
+                %s%s
+                    %sTick the box for 'Save clean messages'%s
+                    %sPost a message from the respective form%s
+                    %sOpen the %sMessage inbox%s and the just received message respectively%s
+                    %sLook for the field you want to use for flagging and take the name of the respective attribute without apostrophs%s
+                %s
+            %s%sThe format: %s%sfieldname:suffix%s
+            %s
+            %s%sMultiple fields: %sIf you want to add different flaggs to different technical fields you can do so by entering a new line for each combination of technical fieldname and suffix.
+            %sThis may be helpful in order to cope with different sources for submissions, which usually come along with different technical fieldnames
+            EOT, 'gdpr-compliant-recaptcha-for-all-forms' ), '<strong>', '</strong>', '<br>', '<br>', '<br>', '<br>', '<strong>', '</strong>', '<br>', '<br>', '<br>'
+            , '<ol>', '<li>', '</li>', '<li>', '</li>', '<li>', '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES .'">', '</a>'
+            , '</li>', '<li>', '</li>', '</ol>', '<br>', '<strong>', '</strong>', '<em>', '</em>', '<br>', '<br>', '<strong>','</strong>', '<br>' );
+
         $this->options = [
-            Option::POW_SAVE_SPAM => new Option( __( 'Save spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                            Option::BOOL,
-                                            true,
-                                            sprintf(__( "If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM )
-                                        ),
-            Option::POW_SAVE_CLEAN => new Option( __( 'Save clean messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                        Option::BOOL,
-                                        true,
-                                        sprintf(__( "If you want to store your clean messages to the databse. You can see your saved clean messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES )
-                                    ),
-            Option::POW_MENU_POSITION => new Option( __( 'Messages Inbox Position', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                        Option::INT,
-                                        1,
-                                        __("<br>Specifies on which position the messages inbox appears in the administration menu of Wordpress.<br>
-                                        The default '1' means that the menu appears on the last position. The positioning number considers also submenu entries of wordpress.<br>
-                                        Thus a position like '40' in fact may result in a real position of 8.<br>
-                                        Therefore you have to try a bit with the figures to get your preferred position.<br>
-                                        ", 'gdpr-compliant-recaptcha-for-all-forms' )
-                                    ),
-            Option::POW_BLOCK => new Option( __( 'Block spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                                Option::BOOL,
-                                                true,
-                                                __( "If you want to block spam. If you want to flag spam, usually you will not block spam", 'gdpr-compliant-recaptcha-for-all-forms' )
-                                            ),
-            Option::POW_IP_WHITELIST => new Option( __( 'IP-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                            Option::TEXT,
-                                            true,
-                                            __( "Add line by line and without seperator IPs, that you wish to whitelist. Example: <br> <br>192.0.0.1<br>241.x.x.xxx<br>...", 'gdpr-compliant-recaptcha-for-all-forms' )
-                                        ),
-            Option::POW_CF7 => new Option( __( 'Contcat Form 7 support', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                    Option::BOOL,
-                                    true,
-                                    __( "When spam is identified, the contact form 7 processing is applied for a better contact form 7 integration<br>
-                                    If you use contact form 7, this option is recommended<br>
-                                    Does not affect messages that are not submitted via contact form 7",
-                                    'gdpr-compliant-recaptcha-for-all-forms'
-                                    )
-                                ),
-            Option::POW_FLAG_SPAM => new Option( __( 'Flag spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                    Option::BOOL,
-                                    false,
-                                    __("If you just want to flag spam messages in a specific field or by creating a new field instead of blocking them<br>
-                                    In this case you should disable 'Block spam'<br>
-                                    This could be useful for example, if your message are routed to your mail-adress and you still want to get all mails, <br>
-                                    but spam messages shall be flagged respectively and you use your mail programm to order the flagged mails into a spam folder",
-                                    'gdpr-compliant-recaptcha-for-all-forms'
-                                    )
-                                ),
-            Option::POW_FLAG_SAVE => new Option( __( 'Save spam messages with flag', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                Option::BOOL,
-                                true,
-                                __("Indicates whether spam messages shall be saved with, or without flag<br>
-                                For testing whether the flagging works as desired, it may be usefull to save the messages with flags",
-                                'gdpr-compliant-recaptcha-for-all-forms'
-                                )
-                            ),
-            Option::POW_FLAG_SUFFIXES => new Option( __( 'Fieldname:suffix to flag spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                Option::TEXT,
-                                "",
-                                sprintf(__( "<br>When you have multiple sources for incoming messages (i.e. a contact form, a form to buy products, comments),<br>
-                                you should add a field:suffix combination for each source, if the technical field names differ<br>
-                                For each combination of field:suffix, add a new line<br> 
-                                Example:<br>
-                                subject:[spam]<br>
-                                title: [spam]<br>
-                                The subject of a flagged spam message with the following text 'New Request from xxx' would turn into '[spam]New Request from xxx'<br>
-                                Usually the 'subject field' is appropriate in order to apply rules in your mail client easily<br>
-                                The fieldname has to be the specific technical fieldname of the message which you want to flag<br>
-                                If you don't know the exact technical fieldnames of the respective forms, you can get them this way:<br>
-                                <ol>
-                                    <li>Tick the box for 'Save clean messages'</li>
-                                    <li>Post a message from the respective form</li>
-                                    <li>Open the <a href='%s'>\"Messages\" inbox</a> and open your message that has been saved</li>
-                                    <li>Look for the field you want to use for flagging, and take the name of the respective attribute without apostrophs</li>
-                                </ol>",
-                                'gdpr-compliant-recaptcha-for-all-forms' 
-                        ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES )
-                            ),
-            Option::POW_FLAG_TAGS => new Option( __( 'New "POST" fields to flag spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                            Option::TEXT,
-                            "",
-                            __( "<br>This option is usefull if you want to flag spam via specific new post fields<br>
-                            These fields can be used during further processing (i.e. a mailer, some routines to store messages in your database, a mail client, ...)<br>
-                            <strong>Beware: </strong> This option overrides existing fields with the same name, which may affect further processing<br>
-                            If you want to be sure, that you do not override existing fields. Check the technical field names of your messages, like described for the suffixes<br>
-                            If you have different follow-up processings, which require for different specific fields to flag spam,<br>
-                            you can add multiple fields<br>
-                            For each combination of field:value add a new line<br> 
-                            Example: spam_filter:spam<br>
-                            A flagged spam message with the following POST attributes ...<br>
-                            {'name': 'Matthias Nordwig', 'email':'matthias.nordwig@programmiere.de', 'message':'Hi there'}<br>
-                            ... would turn into ...
-                            {'name': 'Matthias Nordwig', 'email':'matthias.nordwig@programmiere.de', 'message':'Hi there', 'spam_filter':'spam'}<br>",
-                            'gdpr-compliant-recaptcha-for-all-forms' )
-                        ),
-            Option::POW_SIMULATE_SPAM => new Option( __( 'Simulate spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                        Option::BOOL,
-                        false,
-                        __("If checked, each incoming submission is treated as spam. This option can be used in order to test whether the flagging of a spam message works as desired. <br><strong>Do not forget to uncheck this option, as soon as your testing is done</strong>",
-                        'gdpr-compliant-recaptcha-for-all-forms'
-                        )
-                    ),
-            Option::POW_MESSAGE_HEADS => new Option( __( 'Subject fields', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                        Option::TEXT,
-                        "",
-                        sprintf(__( "<br>Custom the subject fields for your different forms, in order to see meaningfull titles on your saved messages page<br>
-                        For each relevant field field:value add a new line<br> 
-                        Example: subject<br>
-                        The fieldname has to be the specific technical fieldname of the message which you want to flag<br>
-                        If you don't know the exact technical fieldname of the respective field, you can get it this way:<br>
-                        <ol>
-                            <li>Tick the box for 'Save clean messages'</li>
-                            <li>Post a message from the respective form</li>
-                            <li>Open the <a href='%s'>\"Messages\" inbox</a> and open your message that has been saved</li>
-                            <li>Look for the field you want to use for flagging, and take the name of the respective attribute without apostrophs</li>
-                        </ol>",
-                        'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES )
-                    ),
-            Option::POW_BLOCK_LOGIN => new Option( __( 'Apply for WordPress-Login', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                    Option::BOOL,
-                    false,
-                    __( "<strong>Beware</strong>: For every plugin that is securing the WP login I recommend to use this only,<br>
-                        if you know how to switch it off without login. (i.e. by deleting the plugin files from your plugin directory)<br>
-                        Because, if anything goes wrong the plugin will block your login", 'gdpr-compliant-recaptcha-for-all-forms' )
+            Option::POW_BLOCK => new Option(
+                __( 'Block spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                $text_block,
+                'Spam Processing',
+                '⛔' // Blocking
             ),
-            Option::POW_SALT => new Option( __( 'Salt', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                                Option::STRING,
-                                                hash( 'sha256', date( "Y-m-d H:i:s.u" ) ),
-                                                __("<br>Set this to a random string in order to give some unknown salt into the puzzle. It increases security, as it can't be guessed from client-side
-                                                    <br>By default, this salt is generated as a hash from the point in time of your installation",
-                                                    'gdpr-compliant-recaptcha-for-all-forms' )
-                                        ),
-            Option::POW_TIME_WINDOW => new Option( __( 'Time Window', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                                        Option::INT,
-                                                        10,
-                                                        __("<br>The time a hash-puzzle is valid and has to be computed and solved anew", 'gdpr-compliant-recaptcha-for-all-forms' )
-                                                ),
-            Option::POW_DIFFICULTY => new Option( __( 'Difficulty', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                                                    Option::INT,
-                                                    12,
-                                                    __("<br>Set this to control the amount of computing power required to solve the hash-puzzle<br>
-                                                        If you don't know about the concept of proof-of-work, don't change it<br>
-                                                        Approximate number of hash guesses needed for difficulty target of:<br>
-                                                        <ol>
-                                                            <li>Difficulty 1-4: 10</li>
-                                                            <li>Difficulty 5-8: 100</li>
-                                                            <li>Difficulty 9-12: 1,000</li>
-                                                            <li>Difficulty 13-16: 10,000</li>
-                                                            <li>Difficulty 17-20: 100,000</li>
-                                                            <li>Difficulty 21-24: 1,000,000</li>
-                                                            <li>Difficulty 25-28: 10,000,000</li>
-                                                            <li>Difficulty 29-32: 100,000,000</li>
-                                                        </ol>",
-                                                        'gdpr-compliant-recaptcha-for-all-forms'
-                                                        )
-                                                ),
+            Option::POW_FLAG_SPAM => new Option(
+                __( 'Flag spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                $text_flag,
+                'Spam Processing',
+                '🚩'
+            ),
+            Option::POW_FLAG_SUFFIXES => new Option(
+                __( 'Fieldname:suffix to flag spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                "",
+                $text_flag_suffixes,
+                'Spam Processing',
+                '_*'
+            ),
+            Option::POW_FLAG_TAGS => new Option(
+                __( 'New "POST" fields to flag spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                "",
+                __( "<br>This option is usefull if you want to flag spam via specific new post fields<br>
+                These fields can be used during further processing (i.e. a mailer, some routines to store messages in your database, a mail client, ...)<br>
+                <strong>Beware: </strong> This option overrides existing fields with the same name, which may affect further processing<br>
+                If you want to be sure, that you do not override existing fields. Check the technical field names of your messages, like described for the suffixes<br>
+                If you have different follow-up processings, which require for different specific fields to flag spam,<br>
+                you can add multiple fields<br>
+                For each combination of field:value add a new line<br> 
+                Example: spam_filter:spam<br>
+                A flagged spam message with the following POST attributes ...<br>
+                {'name': 'Matthias Nordwig', 'email':'matthias.nordwig@programmiere.de', 'message':'Hi there'}<br>
+                ... would turn into ...
+                {'name': 'Matthias Nordwig', 'email':'matthias.nordwig@programmiere.de', 'message':'Hi there', 'spam_filter':'spam'}<br>",
+                'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Spam Processing',
+                '+'
+            ),
+            Option::POW_SIMULATE_SPAM => new Option(
+                __( 'Simulate spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                __("If checked, each incoming submission is treated as spam. This option can be used in order to test whether the flagging of a spam message works as desired. <br><strong>Do not forget to uncheck this option, as soon as your testing is done</strong>",
+                'gdpr-compliant-recaptcha-for-all-forms'
+                ),
+                'Spam Processing',
+                '📈'
+            ),
+            Option::POW_SAVE_CLEAN => new Option(
+                __( 'Save clean messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                sprintf(__( "If you want to store your clean messages to the databse. You can see your saved clean messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES ),
+                'Saving Messages',
+                '💾'
+            ),
+            Option::POW_SAVE_SPAM => new Option(
+                __( 'Save spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                sprintf( __( "If you want to check that only spam messages are blocked. You can see your saved spam messages <a href='%s'>here</a>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_SPAM ),
+                'Saving Messages',
+                '💾'
+            ),
+            Option::POW_FLAG_SAVE => new Option(
+                __( 'Save spam messages with flag', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                __( "Indicates whether spam messages shall be saved with, or without flag <br> For testing whether the flagging works as desired, it may be usefull to save the messages with flags", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Saving Messages',
+                '🚩💾'
+            ),
+            Option::POW_MESSAGE_HEADS => new Option(
+                __( 'Subject fields', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                "",
+                sprintf( __( "<br>Custom the subject fields for your different forms, in order to see meaningfull titles on your saved messages page<br>
+                For each relevant field field:value add a new line<br> 
+                Example: subject<br>
+                The fieldname has to be the specific technical fieldname of the message which you want to flag<br>
+                If you don't know the exact technical fieldname of the respective field, you can get it this way:<br>
+                <ol>
+                    <li>Tick the box for 'Save clean messages'</li>
+                    <li>Post a message from the respective form</li>
+                    <li>Open the <a href='%s'>\"Messages\" inbox</a> and open your message that has been saved</li>
+                    <li>Look for the field you want to use for flagging, and take the name of the respective attribute without apostrophs</li>
+                </ol>", 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES ),
+                'Saving Messages',
+                '🔤'
+            ),
+            Option::POW_LOGGED_IN => new Option(
+                __( 'Apply when logged in', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                __("Specifies whether the spam-protection should run for logged-in users.
+                    It may help you for testing purposes to keep this option checked, as you don't need to log out for testing the plugin.
+                    If you face any compatibility issues, or if you see technical messages in your inbox that you don't want to see there,
+                    just uncheck this option.", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Scope',
+                '🔐'
+            ),
+            Option::POW_BLOCK_LOGIN => new Option(
+                __( 'Apply for WordPress-Login', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                __( "<strong>Beware</strong>: For every plugin that is securing the WP login I recommend to use this only,<br>
+                    if you know how to switch it off without login. (i.e. by deleting the plugin files from your plugin directory)<br>
+                    Because, if anything goes wrong the plugin will block your login", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Scope',
+                '🔒'
+            ),
+            Option::POW_IP_WHITELIST => new Option(
+                __( 'IP-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                true,
+                __( "Add line by line and without seperator IPs, that you wish to whitelist. Example: <br> <br>192.0.0.1<br>241.x.x.xxx<br>...", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Scope',
+                '📋'
+            ),
+            Option::POW_MENU_POSITION => new Option(
+                __( 'Messages Inbox Position', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::INT,
+                1,
+                __("<br>Specifies on which position the messages inbox appears in the administration menu of Wordpress.<br>
+                The default '1' means that the menu appears on the last position. The positioning number considers also submenu entries of wordpress.<br>
+                Thus a position like '40' in fact may result in a real position of 8.<br>
+                Therefore you have to try a bit with the figures to get your preferred position.<br>
+                ", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Wordpress Administration',
+                '🔢' //Number symbol
+            ),
+            Option::POW_DASHBOARD => new Option(
+                __( 'Message counters on the Wordpress Dashboard', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                __("Show message counters on the Wordpress Dashboard", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Wordpress Administration',
+                '📊' //Dashboard symbol
+            ),
+            Option::POW_SALT => new Option(
+                __( 'Salt', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::STRING,
+                hash( 'sha256', date( "Y-m-d H:i:s.u" ) ),
+                __( "<br>Set this to a random string in order to give some unknown salt into the puzzle. It increases security, as it can't be guessed from client-side<br> By default, this salt is generated as a hash from the point in time of your installation", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Algorithm',
+                '🔑'
+            ),
+            Option::POW_TIME_WINDOW => new Option(
+                __( 'Time Window', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::INT,
+                10,
+                __("<br>The time a hash-puzzle is valid and has to be computed and solved anew", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Algorithm',
+                '⌛'
+            ),
+            Option::POW_DIFFICULTY => new Option(
+                __( 'Difficulty', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::INT,
+                12,
+                __("<br>Set this to control the amount of computing power required to solve the hash-puzzle<br>
+                    If you don't know about the concept of proof-of-work, don't change it<br>
+                    Approximate number of hash guesses needed for difficulty target of:<br>
+                    <ol>
+                        <li>Difficulty 1-4: 10</li>
+                        <li>Difficulty 5-8: 100</li>
+                        <li>Difficulty 9-12: 1,000</li>
+                        <li>Difficulty 13-16: 10,000</li>
+                        <li>Difficulty 17-20: 100,000</li>
+                        <li>Difficulty 21-24: 1,000,000</li>
+                        <li>Difficulty 25-28: 10,000,000</li>
+                        <li>Difficulty 29-32: 100,000,000</li>
+                    </ol>",
+                    'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Algorithm',
+                '🧩'
+            ),
         ];
 
         //Check whether the installation was done already
@@ -287,40 +347,41 @@ class Settings_Menu
      */
     public function display_options()
     {
-        $args = [ 'before_section'  => '<div class="recaptchaSection">',
-            'after_section'  => '</div>',
-            'section_class' => 'recaptchaSectionInner',
-        ];
-        add_settings_section( Option::PREFIX . 'header_section', 
-                            __( '
-                                <ol>
-                                <li>The plugin is now active on all of your forms and logins.</li>
-                                <li>Facing problems? Give a note in the support forum and you will get help quickly.</li>
-                                <li>Happy with the plugin? Please rate it <a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">here</a>.</li>
-                                </ol>
-                                ', 
-                                'gdpr-compliant-recaptcha-for-all-forms' 
-                            ),
-                            [],
-                            Option::PREFIX . 'options',
-                            $args
-        );
-
+        $group = null;
         foreach ( $this->options as $key => $option ) {
-            
-            $args = ['key'  => $key,
-                    'type' => $option->getType(),
-                    'class' => 'recaptchaOption',
+            if ( ! $group || $option->getGroup() != $group ){
+                $group = $option->getGroup();
+                add_settings_section( 
+                    Option::PREFIX . 'header_section' . trim( $group ),
+                    $group,
+                    [],
+                    Option::PREFIX . 'options',
+                );
+            }
+        }
+        foreach ( $this->options as $key => $option ) {
+            $args = [
+                        'key'  => $key,
+                        'type' => $option->getType(),
+                        'class' => 'recaptchaOption',
+                        'name' => $option->getName(),
+                        'symbol' => $option->getSymbol(),
                     ];
-            
-            //Suffix for the  follows in the diesplay_input - function, as add_settings_field directly echoes
+            $group = $option->getGroup();
+            //Suffix for the  follows in the dipsplay_input - function, as add_settings_field directly echoes
             $html_prefix_left = '<div class="recaptchaOptionLeft">';
             $html_sufix = '</div>';
 
-            add_settings_field( $key, $html_prefix_left.$option->getName().$html_sufix, [ $this, 'display_input' ], Option::PREFIX . 'options', Option::PREFIX . 'header_section', $args );
+            add_settings_field( 
+                $key,
+                $html_prefix_left . $option->getName() . $html_sufix,
+                [ $this, 'display_input' ],
+                Option::PREFIX . 'options',
+                Option::PREFIX . 'header_section' . trim( $group ),
+                $args,
+            );
             register_setting( Option::PREFIX . 'header_section', $key );
         }
-
         //Registers the stly for the settings-page but don't enqueue it yet
         wp_register_style( 'settingsPageStyle', plugins_url( '/css/style_admin.css', __DIR__ ), [], '1.0.0' );
     }
@@ -351,50 +412,37 @@ class Settings_Menu
         $type = $atts['type'];
         $val = $this->get_option_value( $key );
         $hint = $this->get_option_hint( $key );
+        $symbol = $atts['symbol'];
 
         $allowed_html = array(
             'br' => array(),
             'ol' => array(),
             'li' => array(),
             'strong' => array(),
+            'b' => array(),
+            'em' => array(),
             'a' => array(
                 'href' => array(),
                 'title' => array()
             ),
         );
-
+        ?>
+        <table class="recaptchaOptionRight">
+            <tr>
+                <td class="recaptchaOptionLeft" style="font-size: 40px;"><b><?php esc_attr_e( $symbol ); ?></b></td>
+                <td>
+        <?php
         if ( $type === Option::INT ) {
             ?>
-            <div class="recaptchaOptionright">
                 <input type="number" name="<?php esc_attr_e( $key ); ?>" class="regular-text" id="<?php esc_attr_e( $key ); ?>" value="<?php esc_attr_e( $val ); ?>" />
-                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
-                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
-                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
-                </div>
-            </div>
             <?php
         } else if ( $type === Option::STRING ) {
             ?>
-            <div class="recaptchaOptionright">
                 <input type="text" name="<?php esc_attr_e( $key ) ?>" class="regular-text" id="<?php esc_attr_e( $key ) ?>" value="<?php esc_attr_e( $val ) ?>" />
-                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
-                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
-                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
-                </div>
-            </div>
             <?php
         } else if ( $type === Option::TEXT ) {
             ?>
-            <div class="recaptchaOptionright">
                 <textarea name="<?php esc_attr_e( $key ); ?>" class="regular-text" id="<?php esc_attr_e( $key ); ?>" ><?php esc_html_e( $val ); ?></textarea>
-                <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
-                <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
-                    <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
-                    <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
-                </div>
-            </div>
             <?php
         } else if ( $type === Option::BOOL ){
             $checked = "";
@@ -402,16 +450,20 @@ class Settings_Menu
                 $val = "checked ";
             }
             ?>
-            <div class="recaptchaOptionright">
                 <input type="checkbox" name="<?php esc_attr_e( $key ); ?>" id="<?php esc_attr_e( $key ); ?>" <?php esc_attr_e( $val ); ?>/>
+            <?php
+        }
+        ?>
+            </td>
+            <td>
                 <a class="hilfe_link" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'inline';">help</a>
                 <div class="hilfe_dialog" id="dialog_<?php esc_attr_e( $key ); ?>">
                     <a role="button" onClick="document.querySelector('#dialog_<?php esc_attr_e( $key ); ?>').style.display = 'none';" class="schliessen_button">x</a><br>
                     <?php echo( wp_kses( $hint, $allowed_html ) ); ?>
                 </div>
-            </div>
-            <?php
-        }
+            </td>
+            </tr></table>
+        <?php
     }
 
     /** Updating the values for the options
@@ -467,26 +519,35 @@ class Settings_Menu
      */
     public function options_page()
     {
+        $review_link = '<a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">Help us and rate it</a>';
+        $faq_link = '<a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/">Get help in the support forum</a>';
+        $line_break = '<br>';
+        $checkmark = '<span class="large-checkmark">✓</span>';
+        $smiley = '<span class="large-smiley">&#128578;</span>';
+        $thinking_smiley = '<span class="large-smiley">&#129300;</span>';
+        $message = __('%s The plugin is now active on all of your forms and logins.%s%s %s Happy with the plugin? %s %s%s %s Problems, questions, hints, improvements? %s', 'gdpr-compliant-recaptcha-for-all-forms');
+        $message_with_links = sprintf($message, $checkmark, $line_break, $line_break, $smiley, $review_link, $line_break, $line_break, $thinking_smiley, $faq_link);
+
         ?>
         <div class="recaptchaWrap">
-            <h1><?php esc_html_e($this->plugin_name.' - '.__( 'Settings', 'gdpr-compliant-recaptcha-for-all-forms' ) ) ?>
+            <h1><?php esc_html_e( $this->plugin_name.' - '.__( 'Settings', 'gdpr-compliant-recaptcha-for-all-forms' ) ) ?>
             </h1>
+            <?php echo( $message_with_links); ?>
             <table>
                 <tr>
                     <td>
-                        <form method="post" action="<?php esc_attr_e( Option::PAGE_QUERY ); ?>">
+                        <form class="settings-form" method="post" action="<?php esc_attr_e( Option::PAGE_QUERY ); ?>">
                             <?php
                             settings_fields( Option::PREFIX . 'header_section' );
                             do_settings_sections( Option::PREFIX . 'options' );
                             ?>
                             <input type="hidden" name="<?php esc_html_e(self::RCM_ACTION); ?>" value="<?php esc_attr_e(self::UPDATE); ?>">
+                            <div id="submit-container">
                             <?php
                             submit_button();
                             ?>
+                            </div>
                         </form>
-                    </td>
-                    <td class="hilfe_dialog">
-                        test
                     </td>
                 </tr>
             </table>

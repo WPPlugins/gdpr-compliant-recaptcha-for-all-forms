@@ -58,9 +58,23 @@ class Message_Page
      */
     public function admin_menu()
     {
+        $main_menu_entry = __( 'ReCaptcha GDPR Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
+        $messages_menu_entry = __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
+        $spam_menu_entry = __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' );
+        $trash_menu_entry = __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' );
+
+        $messages_count = Option::get_rows( '' , 1 );
+        $spam_count = Option::get_rows( '' , 2 );
+        $trash_count = Option::get_rows( '' , 3 );
+        $overall_count = $messages_count + $spam_count + $trash_count;
+
+        function entry_counter( $counter ){
+            return '<span class="update-plugins count-' . $counter . '"><span class="plugin-count">' . $counter . '</span></span>';
+        }
+
         $page = add_menu_page(
-            __( 'ReCaptcha GDPR Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            __( 'ReCaptcha GDPR Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+            $main_menu_entry,
+            $main_menu_entry . entry_counter( $overall_count ),
             'edit_pages',
             Option::PREFIX . 'messages',
             [ $this, 'message_page' ],
@@ -71,8 +85,8 @@ class Message_Page
 
         $page = add_submenu_page(
             Option::PREFIX . 'messages',
-            __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+            $messages_menu_entry,
+            $messages_menu_entry . entry_counter( $messages_count ),
             'edit_pages',
             Option::PREFIX . 'messages',
             [$this, 'message_page']
@@ -81,8 +95,8 @@ class Message_Page
 
         $page = add_submenu_page(
             Option::PREFIX . 'messages',
-            __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
+            $spam_menu_entry,
+            $spam_menu_entry . entry_counter( $spam_count ),
             'edit_pages',
             Option::PREFIX . 'spam',
             [$this, 'spam_page']
@@ -91,8 +105,8 @@ class Message_Page
 
         $page = add_submenu_page(
             Option::PREFIX . 'messages',
-            __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
+            $trash_menu_entry,
+            $trash_menu_entry . entry_counter( $trash_count ),
             'edit_pages',
             Option::PREFIX . 'trash',
             [ $this, 'trash_page' ]
@@ -127,6 +141,9 @@ class Message_Page
             2 => __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
             3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' )
         ];
+        $search = filter_var( $_POST[ 'search' ], FILTER_SANITIZE_STRING );
+        $rows = Option::get_rows( $search , $messageType );
+        $this->show_evaluation_request( $messageType, $rows );
         ?>
         <h1><?php $titles[ $messageType ]; ?></h1><br>
         <div class="action_bar">
@@ -476,6 +493,7 @@ class Message_Page
 
     /** Add the page for saved messages */
     public function render_messages() {
+        
         $search;
         $message_type;
         $search_nonce;
@@ -495,7 +513,7 @@ class Message_Page
             $search = filter_var( $_POST[ 'search' ], FILTER_SANITIZE_STRING );
             $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
             $search_nonce = filter_var( $_POST[ 'search_nonce' ], FILTER_SANITIZE_STRING );
-            if( ! wp_verify_nonce( $search_nonce, 'render-messages_'.$message_type ) ){
+            if( ! wp_verify_nonce( $search_nonce, 'render-messages_' . $message_type ) ){
                 $array_result = array(
                     'success' => 0,
                     'error_message' => __( 'Multiple render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
@@ -505,7 +523,7 @@ class Message_Page
             }
         }
 
-        $rows = $this->get_rows( $search , $message_type );
+        $rows = Option::get_rows( $search , $message_type );
         $per_page = 25;
         $pages = ceil( $rows / $per_page );
 
@@ -587,9 +605,35 @@ class Message_Page
             'result' => $html,
             'paginator' => $paginator
         );
-
+        
         wp_send_json($array_result);
 
+    }
+
+    /* Show a request to evaluate the plugin if not yet shown*/
+    private function show_evaluation_request( $message_type, $rows ){
+        // Firstly check the preconditions
+        if( $message_type == 2 // Are we on the spam page for spam messages?
+            && $rows > 10 // Is the number of spam messages greater than 10?
+        ){
+
+            $review_link = '<a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">Help us and rate it</a>';
+            $faq_link = '<a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/">Get help in the support forum</a>';
+            $line_break = '<br>';
+            $smiley = '<span class="large-smiley">&#128578;</span>';
+            $thinking_smiley = '<span class="large-smiley">&#129300;</span>';
+            
+            $message = __('%s Happy with the plugin? %s %s %s Problems, questions, hints, improvements? %s', 'gdpr-compliant-recaptcha-for-all-forms');
+            $message_with_links = sprintf($message, $smiley, $review_link, $line_break, $thinking_smiley, $faq_link);
+
+            add_settings_error(
+                Option::PREFIX . 'options',
+                'my-plugin-success',
+                $message_with_links,
+                'info'
+            );
+            settings_errors( Option::PREFIX . 'options' );
+        }
     }
 
     /* Returns the action bar*/
@@ -645,7 +689,7 @@ class Message_Page
     }
 
     /**Get all messages */
-    private function get_rows( $search, $messageType ){
+    /*private function get_rows( $search, $messageType ){
         global $wpdb;
         $rows = $wpdb->get_results(
             $wpdb->prepare("
@@ -669,7 +713,7 @@ class Message_Page
         }
         
         return $count;
-    }
+    }*/
 
     /**Get all messages */
     private function get_messages( $search, $messageType, $start, $pages ){
@@ -786,7 +830,6 @@ class Message_Page
             );
         }
         $wpdb->query( 'COMMIT') ;
-
         $this->render_messages();
 
     }
@@ -842,7 +885,7 @@ class Message_Page
             );
 
         }
-
+    
         $this->render_messages();
     }
 

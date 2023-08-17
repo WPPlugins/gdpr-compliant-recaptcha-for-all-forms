@@ -46,6 +46,18 @@ class Stamp
         //If the client-IP is whitelisted, stop the further processing
         if( ! $ip_whitelisted ) {
             add_action( 'init', [ $this, 'run' ] );
+        }
+    }
+
+    /** When the plugin is run
+     */
+    public function run()
+    {
+        if( ( ! get_option( Option::POW_LOGGED_IN ) 
+                && ! is_user_logged_in()
+            )
+            || get_option( Option::POW_LOGGED_IN ) 
+        ){
             add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
             if( get_option( Option::POW_BLOCK_LOGIN ) ){
                 add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
@@ -57,7 +69,6 @@ class Stamp
             add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
             add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
             add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
-            add_action( 'wpcf7_init', [ $this, 'recaptcha_gdpr_init' ], 10 );
             //Forminator
             add_filter( 'forminator_custom_form_submit_errors', [ $this, 'pre_process_forminator' ], 1, 3 );
             //Thrive
@@ -66,17 +77,12 @@ class Stamp
             if( defined( 'ELEMENTOR_PATH' ) ){
                 add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
             }
-        }
-    }
 
-    /** When the plugin is run
-     */
-    public function run()
-    {
-        add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call' ] );
-        add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp' ] );
-        add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call' ] );
-        add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
+            add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call' ] );
+            add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp' ] );
+            add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call' ] );
+            add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
+        }
     }
 
     /** If a post from Forminator comes in 
@@ -116,7 +122,14 @@ class Stamp
             $fields = $_POST;
             if( $record ) $fields = $record;
             // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
-            if( $fields && ! ( isset( $fields[ 'time' ] ) && count( $fields ) == 1 ) ){
+            if( $fields 
+                && ! ( count( $fields ) == 1
+                        && ( isset( $fields[ 'time' ] )  // Wordpress during loading a page
+                            || isset( $fields[ 'course_id' ] ) // Thrive apprentice during loading a course
+                            || isset( $fields[ 'comment_data' ] ) // Thrive apprentice during loading comments
+                        )
+                    )
+            ){
                 return $this->check_submit( $wp, $fields, $ajax_handler, $form_builder );
             }else{
                 return $wp;
@@ -497,28 +510,25 @@ class Stamp
 
         // If spam shall be blocked and message is spam
         if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
-            // If not CF7 support + message stems from CF7 form
-            if( ! ( get_option( Option::POW_CF7 ) && isset( $fields['_wpcf7'] ) ) ){
-                // Try to return to request page and indicate spam
-                $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
+            // Try to return to request page and indicate spam
+            $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
+            if( $wp ){
+                echo( $error_message );
+            } 
+            $this->print_debug_information( "Spam blocked" );
+            // block spam
+            if ($form_builder == 'forminator'){
+                $wp[]['submit'] = $error_message;
+                return $wp;
+            }else{
                 if( $wp ){
                     echo( $error_message );
-                } 
-                $this->print_debug_information( "Spam blocked" );
-                // block spam
-                if ($form_builder == 'forminator'){
-                    $wp[]['submit'] = $error_message;
-                    return $wp;
                 }else{
-                    if( $wp ){
-                        echo( $error_message );
-                    }else{
-                        $ajax_handler->add_error( 'field_id', '<div class="dummy-error" style="display:none">error message</div>' );
-                        $ajax_handler->add_error_message( $error_message );
-                        $ajax_handler->is_success = false;
-                    }
-                    exit;
+                    $ajax_handler->add_error( 'field_id', '<div class="dummy-error" style="display:none">error message</div>' );
+                    $ajax_handler->add_error_message( $error_message );
+                    $ajax_handler->is_success = false;
                 }
+                exit;
             }
         }
         
@@ -611,40 +621,6 @@ class Stamp
         $wpdb->query('COMMIT');
     }
 
-    /** Initialize the shortcode to let CF7 know about Captcha.
-     * 
-     */
-    public function recaptcha_gdpr_init() {
-        add_filter( 'wpcf7_spam', [ $this, 'recaptcha_gdpr_spam_check'], 10, 2 );
-    }
-
-    /** Spam Check
-     * 
-     */
-    public function recaptcha_gdpr_spam_check( $spam, $submission = null ) {
-        if( ! is_admin() ){
-            if ( $spam ) {
-                return $spam;
-            }
-
-            // SPAM CHECK #2: Now we check the stamp!
-            if ( $this->plugin_spam ) {
-                // Chatty Bots!
-                $spam = true;
-
-                if ( $submission ) {
-                    $submission->add_spam_log( array(
-                        'agent' => 'hash key',
-                        'reason' => 'The hash key is wrong.',
-                    ) );
-                }
-
-                return $spam; // There's no need to go on, we've got flies in the honey.
-            }
-        }
-        return $spam;
-    }
-
     /** Function to get a stamp that can be invoked via ajax
      * 
      */
@@ -729,7 +705,7 @@ class Stamp
     
     }
 
-    /** checks validity, expiration, and difficulty target for a stamp
+    /** Check validity, expiration, and difficulty target for a stamp
      * 
      */
     public function check_stamp() {
@@ -806,7 +782,7 @@ class Stamp
         wp_die();
     }
 
-    /** check that the stamp was manipulated
+    /** Check whether the stamp was manipulated
      *  
      */
     private function validate_stamp( $a_stamp ) {

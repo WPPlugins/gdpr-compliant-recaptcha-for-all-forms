@@ -34,11 +34,14 @@ class Option
     /** @var string */
     const PAGE_QUERY_SPAM = '?page=' . self::PREFIX . 'spam';
 
-    /** @var boolean */
-    const POW_CF7 = self::PREFIX . 'pow_cf7';
+    /** @var string */
+    const PAGE_QUERY_TRASH = '?page=' . self::PREFIX . 'trash';
 
     /** @var boolean */
     const POW_OPTIONS = self::PREFIX . 'pow_options';
+
+    /** @var boolean */
+    const POW_LOGGED_IN = self::PREFIX . 'pow_logged_in';
 
     /** @var boolean */
     const POW_INSTALLED = self::PREFIX . 'pow_installed';
@@ -85,6 +88,9 @@ class Option
     /** @var int */
     const POW_MENU_POSITION = self::PREFIX . 'pow_menu_position';
 
+    /** @var bool */
+    const POW_DASHBOARD = self::PREFIX . 'pow_dashboard';
+
     /** @var string */
     const POW_IP_WHITELIST = self::PREFIX . 'pow_ip_whitelist';
 
@@ -106,17 +112,25 @@ class Option
     /** @var string|int */
     private $value = '';
 
+    /** @var string|int */
+    private $symbol = '';
+
+    /** @var string|int */
+    private $group = '';
+
     /**
      * @param string $name
      * @param int $type
      */
-    public function __construct($name, $type, $default, $hint)
+    public function __construct( $name, $type, $default, $hint, $group, $symbol = '' )
     {
-        $this->name = "<h2><b>".$name."</b></h2>";
+        $this->name = $name;
         $this->type = $type;
         $this->default = $default;
         $this->value = $default;
         $this->hint = $hint;
+        $this->group = $group;
+        $this->symbol = $symbol;
     }
 
     /**
@@ -160,11 +174,57 @@ class Option
     }
 
     /**
+     * @return int|string
+     */
+    public function getSymbol()
+    {
+        return $this->symbol;
+    }
+
+    /**
+     * @return int|string
+     */
+    public function getGroup()
+    {
+        return $this->group;
+    }
+
+    /**
      * @param $value
      * @return void
      */
     public function setValue($value)
     {
         $this->value = $value;
+    }
+
+    /**Get all messages */
+    public static function get_rows( $search, $messageType, $today = false ){
+        global $wpdb;
+        $filter_today = '';
+        if ($today) $filter_today = ' AND DATE(rgm.rgm_date) = CURDATE() ';
+        $rows = $wpdb->get_results(
+            $wpdb->prepare("
+                    SELECT COUNT(*) as count
+                    FROM(
+                        SELECT DISTINCT rgm.rgm_id
+                        FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm
+                        JOIN " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
+                        ON rgm.rgm_id = rgd.rgm_id
+                        WHERE rgm.rgm_type = %s
+                        AND ( rgd.rgd_attribute LIKE CONCAT('%',%s,'%')
+                            OR rgd.rgd_value LIKE CONCAT('%',%s,'%')
+                            )
+                        $filter_today
+                    ) counter
+                ", $messageType, $search, $search
+            )
+        );
+        $count = 0;
+        foreach ( $rows as $row ) {
+            $count = $row->count;
+        }
+        
+        return $count;
     }
 }
