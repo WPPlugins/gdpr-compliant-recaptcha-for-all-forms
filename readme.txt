@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.2
-Stable tag: 2.4
+Stable tag: 2.4.1
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -91,7 +91,57 @@ If you recognize this behaviour, I would be glad if you gave me a notice in the 
 * Use standard WordPress plugins page for deactivation and deletion of the plugin
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
+== For developers (Integration of the spam check) ==
+/**
+ * Get the instance of the plugin
+ */
+$plugin_instance = \VENDOR\RECAPTCHA_GDPR_COMPLIANT\Stamp::getInstance();
+
+/**
+ * The fields (just for simulation) 
+ * of the submitted form
+ */
+$fields = [
+    'field1'  => 'value1',
+    'field2'  => 'value2',
+    'field3'  => 'value3',
+];
+
+/**
+ * The method to get the information, 
+ * whether the current submission is spam or not
+ * and holding the corresponding fields from flagging 
+ * spam
+ */
+$filteredValue = $plugin_instance->spam_check( $fields );
+
+/**
+ * True if spam is identified
+ */
+$isSpam = $filteredValue[ 'isSpam' ];
+
+/**
+ * True if spam shall be blocked. Alternatively, the 
+ * spam is just flagged with a suffix, or a new field.
+ * This is, for instance, if spam shall be filtered 
+ * i.e., in a local mail program.
+ */
+$blockSpam = $filteredValue[ 'blockSpam' ];
+
+/**
+ * If spam is just flagged, the fields corresponding 
+ * from that flagging can be taken from here. There are 
+ * two possibilities to flag spam: 
+ * (1) A suffix can be added to a certain field. 
+ * (2) A new field can be added containing a certain value.
+ */
+$newFields = $filteredValue[ 'fields' ];
+
 == Changelog ==
+= 2.4.1 =
+* Dashboad-widget can be seen only by administrators now
+* Support for WP forms added
+* Warning-Bug solved
 = 2.4 =
 * Dashboard widged for the inbox added (has to be activated in the administration area)
 * Style for the administration area renewed

@@ -69,6 +69,8 @@ class Stamp
             add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
             add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
             add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
+            //WP Forms
+            add_action( 'wpforms_process_before', [ $this, 'pre_process_submission_wp_forms' ], 10, 2 );
             //Forminator
             add_filter( 'forminator_custom_form_submit_errors', [ $this, 'pre_process_forminator' ], 1, 3 );
             //Thrive
@@ -83,6 +85,27 @@ class Stamp
             add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call' ] );
             add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
         }
+    }
+
+    /** If a post from WP Forms comes in 
+    */    
+    public function pre_process_submission_wp_forms( $entry, $form_data ){
+        // get fields using method in Form_Record class
+        $fields = [];
+        foreach ( $entry[ 'fields' ] as $key => $value ) {
+            if( gettype( $value ) == 'array' ){
+                foreach ( $value as $id => $field ) {
+                    $id_final = $id;
+                    if ( gettype( $id ) == 'integer' )
+                        $id_final = $form_data[ 'fields' ][ $key ][ 'label' ] . ' ' . $id + 1;
+                    $fields[ $id_final ] = $field;
+                }
+            }else{
+                $id = $form_data[ 'fields' ][ $key ][ 'label' ];
+                $fields[ $id ] = $value;
+            }
+        }
+        return $this->pre_process_submission( null, $fields, '$form_data', 'wp forms' );
     }
 
     /** If a post from Forminator comes in 
@@ -520,6 +543,8 @@ class Stamp
             if ($form_builder == 'forminator'){
                 $wp[]['submit'] = $error_message;
                 return $wp;
+            }else if( $form_builder == 'wp forms' ){
+                wpforms()->process->errors[ $ajax_handler['id'] ]['header'] = esc_html__('Fehler: Spam erkannt', 'wpforms');
             }else{
                 if( $wp ){
                     echo( $error_message );

@@ -205,7 +205,15 @@ class Settings_Menu
                 true,
                 __( "Add line by line and without seperator IPs, that you wish to whitelist. Example: <br> <br>192.0.0.1<br>241.x.x.xxx<br>...", 'gdpr-compliant-recaptcha-for-all-forms' ),
                 'Scope',
-                '📋'
+                '🌐'
+            ),
+            Option::POW_SITE_WHITELIST => new Option(
+                __( 'Site-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                true,
+                __( "Add line by line and without seperator sites, that you wish to whitelist. Example: <br> <br>https://dev.whistle-blower.net/?rest_route=/jetpack/v4/verify_registration/<br>...", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Scope',
+                '📄'
             ),
             Option::POW_MENU_POSITION => new Option(
                 __( 'Messages Inbox Position', 'gdpr-compliant-recaptcha-for-all-forms' ),

@@ -141,7 +141,9 @@ class Message_Page
             2 => __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
             3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' )
         ];
-        $search = filter_var( $_POST[ 'search' ], FILTER_SANITIZE_STRING );
+        $search = null;
+        if ( array_key_exists( 'search', $_POST ) )
+            $search = filter_var( $_POST[ 'search' ], FILTER_SANITIZE_STRING );
         $rows = Option::get_rows( $search , $messageType );
         $this->show_evaluation_request( $messageType, $rows );
         ?>

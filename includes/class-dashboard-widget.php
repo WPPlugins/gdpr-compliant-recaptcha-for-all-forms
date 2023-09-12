@@ -38,7 +38,7 @@ class Dashboard_Widget
      */
     public function run()
     {
-        if( get_option( Option::POW_DASHBOARD ) ){
+        if( get_option( Option::POW_DASHBOARD ) && current_user_can( 'manage_options' ) ){
             add_action( 'wp_dashboard_setup', [ $this, 'add_gdpr_compliant_widget' ] );
         }
     }
