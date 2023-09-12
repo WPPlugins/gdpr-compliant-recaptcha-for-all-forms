@@ -34,17 +34,41 @@ class Stamp
      */
     public function __construct()
     {
+        //Check whether the IP is whitelisted
         $ip_whitelisted = false;
         $client_ip = $this->get_client_ip();
-        //Check whether the IP is whitelisted
         $lines = preg_split('/\n|\r/', get_option( Option::POW_IP_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
         if ( count( $lines ) > 0 ){
             foreach ($lines as $line) {
                 $client_ip == trim ( $line ) ? $ip_whitelisted = true : null;
             }
         }
+
+        //Check whether the site is whitelisted
+        $site_whitelisted = false;
+        $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
+        $posted_site = $referrer_without_protocol;
+        $lines = preg_split('/\n|\r/', get_option( Option::POW_SITE_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
+        if ( count( $lines ) > 0 ){
+            foreach ($lines as $line) {
+                $posted_site == trim ( $line ) ? $site_whitelisted = true : null;
+            }
+        }
+
+        //Check whether a rest route is used and whether it shall be processed
+        $is_restroute = false;
+        
+        if( ! get_option( Option::POW_APPLY_REST ) ){
+            $current_domain = $_SERVER['HTTP_HOST'] . '/?rest_route=';
+            $domain_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $current_domain);
+            if ( strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ){
+                error_log('is rest route');
+                $is_restroute = true;
+            }
+        }
+
         //If the client-IP is whitelisted, stop the further processing
-        if( ! $ip_whitelisted ) {
+        if( ! $ip_whitelisted && ! $site_whitelisted && ! $is_restroute ) {
             add_action( 'init', [ $this, 'run' ] );
         }
     }
@@ -70,9 +94,19 @@ class Stamp
             add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
             add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
             //WP Forms
-            add_action( 'wpforms_process_before', [ $this, 'pre_process_submission_wp_forms' ], 10, 2 );
+            add_action( 'wpforms_process', [ $this, 'pre_process_submission_wp_forms' ], 10, 3 );
             //Forminator
-            add_filter( 'forminator_custom_form_submit_errors', [ $this, 'pre_process_forminator' ], 1, 3 );
+            if( get_option( Option::POW_FLAG_SPAM ) ){
+                $extra_parameter = 'value';
+                add_filter( 'forminator_prepared_data', function ( $prepared_data, $module_object ) use ( $extra_parameter ) {
+                    return $this->pre_process_forminator( $prepared_data, $module_object, null, $extra_parameter );
+                }, 10, 3 );
+            }else{
+                $extra_parameter = 'error';
+                add_filter( 'forminator_custom_form_submit_errors', function ( $entry, $form_id, $field_data_array ) use ( $extra_parameter ) {
+                    return $this->pre_process_forminator( $entry, $form_id, $field_data_array, $extra_parameter );
+                }, 10, 3 );
+            }
             //Thrive
             add_filter( 'tcb_before_api_subscribe_data', [ $this, 'pre_process_thrive'], 1, 1 );
             //Elementor
@@ -89,34 +123,40 @@ class Stamp
 
     /** If a post from WP Forms comes in 
     */    
-    public function pre_process_submission_wp_forms( $entry, $form_data ){
+    public function pre_process_submission_wp_forms( $fields, $entry, $form_data ){
         // get fields using method in Form_Record class
-        $fields = [];
+        $wp_fields = [];
         foreach ( $entry[ 'fields' ] as $key => $value ) {
             if( gettype( $value ) == 'array' ){
                 foreach ( $value as $id => $field ) {
                     $id_final = $id;
                     if ( gettype( $id ) == 'integer' )
                         $id_final = $form_data[ 'fields' ][ $key ][ 'label' ] . ' ' . $id + 1;
-                    $fields[ $id_final ] = $field;
+                    $wp_fields[ $id_final ] = $field;
                 }
             }else{
                 $id = $form_data[ 'fields' ][ $key ][ 'label' ];
-                $fields[ $id ] = $value;
+                $wp_fields[ $id ] = $value;
             }
         }
-        return $this->pre_process_submission( null, $fields, '$form_data', 'wp forms' );
+        return $this->pre_process_submission( null, $wp_fields, $form_data, 'wp forms' );
     }
 
     /** If a post from Forminator comes in 
     */    
-    public function pre_process_forminator( $submit_errors, $form_id, $field_data_array ){
-        // get fields using method in Form_Record class
+    public function pre_process_forminator( $submit_errors, $form_id, $field_data_array, $callBy ){
+        //error_log( json_encode( $submit_errors ) );
+
         $fields = [];
-        foreach ( $field_data_array as $id => $field ) {
-            $fields[ $field['name'] ] = $field['value'];
+        $wp = $submit_errors;
+        if ( $callBy == 'error' ){
+            foreach ( $field_data_array as $id => $field ) {
+                $fields[ $field['name'] ] = $field['value'];
+            }
+        }else{
+            $wp = $submit_errors;
         }
-        return $this->pre_process_submission( $submit_errors, $fields, null, 'forminator' );
+        return $this->pre_process_submission( $wp , $fields, $form_id, 'forminator' );
     }
 
     /** If a post from thrive architect comes in 
@@ -459,12 +499,19 @@ class Stamp
         <?php
     }
 
+    /** For Filter hooks
+     * 
+     */
+    public function spam_check( $gdpr_fields ){
+        return $this->check_submit( null, $gdpr_fields, null, 'hook' );
+    }
+
     /** Check whether a valid stamp and nonce are given
      * 
      */
-    public function check_submit( $wp = null, $fields = null, $ajax_handler = null, $form_builder = null ){
+    public function check_submit( $wp = null, $gdpr_fields = null, $ajax_handler = null, $form_builder = null ){
         $this->plugin_spam = false;
-        
+
         // Process the spam check
         if ( ! ( $this->check_request( ) ) ){
             $this->print_debug_information( "Classified as spam" );
@@ -477,12 +524,12 @@ class Stamp
             $this->plugin_spam = true;
         }
 
-        if( $fields ){
+        if( $gdpr_fields ){
             // If message shall be saved before flagging
             if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
                 || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
             ){
-                $this->save_message( $fields );
+                $this->save_message( $gdpr_fields );
                 $this->print_debug_information( "Message saved" );
             }
 
@@ -495,10 +542,21 @@ class Stamp
                         // Add the suffix to the respective posted technical field in order to flag this message as spam
                         $args =  explode(":", $line);
                         if ( count( $args ) == 2 ){
-                            if ( isset( $fields[ $args[ 0 ] ] ) ){
+                            if ( isset( $gdpr_fields[ $args[ 0 ] ] ) ){
                                 $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
                                 $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                $fields[ $field ] = $suffix . filter_var( $fields[ $field ], FILTER_SANITIZE_STRING );
+                                $gdpr_fields[ $field ] = $suffix . filter_var( $gdpr_fields[ $field ], FILTER_SANITIZE_STRING );
+                                if( $form_builder == 'wp forms' ){
+                                    $form_fields = wpforms()->process->fields;
+                                    foreach ( $form_fields as $key => $form_field ) {
+                                        if( $form_field['name'] ==  $field ){
+                                            wpforms()->process->fields[ $key ][ 'value' ] = $suffix . wpforms()->process->fields[ $key ][ 'value' ];
+                                        }
+                                    }
+                                }
+                                if( $form_builder == 'forminator' ){
+                                    $wp[ $field ] = $suffix . $wp[ $field ];
+                                }
                             }
                         }
                     }
@@ -514,7 +572,7 @@ class Stamp
                             
                             $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
                             $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                            $fields[ $field ] = $value;
+                            $gdpr_fields[ $field ] = $value;
                         }
                     }
                     $this->print_debug_information( "New flag fields added" );
@@ -526,25 +584,37 @@ class Stamp
                 && get_option( Option::POW_FLAG_SAVE ) 
                 && $this->plugin_spam
             ){
-                $this->save_message( $fields );
+                $this->save_message( $gdpr_fields );
                 $this->print_debug_information( "Message saved" );
             }
         }
 
+        // If the spam check is called by a filter
+        if( $form_builder == 'hook' ){
+            $return_value = [
+                'isSpam' => $this->plugin_spam,
+                'blockSpam' => get_option( Option::POW_BLOCK ),
+                'fields' => $gdpr_fields
+            ];
+            return $return_value;
+        }
+
         // If spam shall be blocked and message is spam
         if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
-            // Try to return to request page and indicate spam
-            $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
-            if( $wp ){
-                echo( $error_message );
-            } 
-            $this->print_debug_information( "Spam blocked" );
+            if($form_builder != 'wp forms'){
+                // Try to return to request page and indicate spam
+                $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
+                if( $wp ){
+                    echo( $error_message );
+                } 
+                $this->print_debug_information( "Spam blocked" );
+            }
             // block spam
             if ($form_builder == 'forminator'){
                 $wp[]['submit'] = $error_message;
                 return $wp;
             }else if( $form_builder == 'wp forms' ){
-                wpforms()->process->errors[ $ajax_handler['id'] ]['header'] = esc_html__('Fehler: Spam erkannt', 'wpforms');
+                wpforms()->process->errors[ $ajax_handler['id'] ]['header'] = esc_html__('Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms');
             }else{
                 if( $wp ){
                     echo( $error_message );
@@ -566,84 +636,94 @@ class Stamp
      * 
      */
     public function save_message( $fields ){
-        $forbiddenFields = [];
-        if( isset( $fields[ 'hashPWFields' ] ) ){
-            $decodedValue=filter_var( base64_decode( $fields[ 'hashPWFields' ] ), FILTER_SANITIZE_STRING );
-            $lines = preg_split('/\n|\r/', $decodedValue, -1, PREG_SPLIT_NO_EMPTY);
+        //Check for CooCommerce shopping carts and whether they shall be saved
+        if ( get_option( Option::POW_SAVE_CART )
+            || ! isset( $fields[ 'add_to_cart' ] ) 
+        ) {
+            $forbiddenFields = [];
+            if( isset( $fields[ 'hashPWFields' ] ) ){
+                $decodedValue=filter_var( base64_decode( $fields[ 'hashPWFields' ] ), FILTER_SANITIZE_STRING );
+                $lines = preg_split('/\n|\r/', $decodedValue, -1, PREG_SPLIT_NO_EMPTY);
+                if ( count( $lines ) > 0 ){
+                    foreach ( $lines as $line ) {
+                        $value = filter_var( $line, FILTER_SANITIZE_STRING );
+                        $forbiddenFields[] = $value;
+                    }
+                }
+            }
+            global $wpdb;			
+            $wpdb->query('START TRANSACTION');
+            if( $this->plugin_spam ){
+                $message_type = 2;
+            }else{
+                $message_type = 1;
+            }
+
+            //Set the customizable title for the message headers on the message page
+            $customTitles;
+            $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
             if ( count( $lines ) > 0 ){
                 foreach ( $lines as $line ) {
                     $value = filter_var( $line, FILTER_SANITIZE_STRING );
-                    $forbiddenFields[] = $value;
+                    $customTitles[ $value ] = $value;
                 }
             }
-        }
-        global $wpdb;			
-        $wpdb->query('START TRANSACTION');
-        if( $this->plugin_spam ){
-            $message_type = 2;
-        }else{
-            $message_type = 1;
-        }
 
-        //Set the customizable title for the message headers on the message page
-        $customTitles;
-        $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
-        if ( count( $lines ) > 0 ){
-            foreach ( $lines as $line ) {
-                $value = filter_var( $line, FILTER_SANITIZE_STRING );
-                $customTitles[ $value ] = $value;
-            }
-        }
+            $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
+            $data = array(
+                            'rgm_type' => $message_type,
+                            'rgm_date' => current_time( 'mysql', 1 )
+                        );
+            $format = array( '%d','%s' );
+            $wpdb->insert( $table, $data, $format );
+            $my_id = $wpdb->insert_id;
 
-        $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
-        $data = array(
-                        'rgm_type' => $message_type,
-                        'rgm_date' => current_time( 'mysql', 1 )
-                    );
-        $format = array( '%d','%s' );
-        $wpdb->insert( $table, $data, $format );
-        $my_id = $wpdb->insert_id;
+            $query = "INSERT INTO ".$wpdb->prefix."recaptcha_gdpr_details_rgd (
+                                                            rgm_id,
+                                                            rgd_attribute,
+                                                            rgd_value
+                                                            )
+                    VALUES 
+                    ";
+            $values = [];
+            $title='';
+            $first = true;
+            //$fields[ 'visitor_ip' ] = $this->get_client_ip();
+            // Remove the protocol (http:// or https://) from the referring URL
+            $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
+            $fields[ 'from_site' ] = $referrer_without_protocol;
 
-        $query = "INSERT INTO ".$wpdb->prefix."recaptcha_gdpr_details_rgd (
-                                                        rgm_id,
-                                                        rgd_attribute,
-                                                        rgd_value
-                                                        )
-                VALUES 
-                ";
-        $values = [];
-        $title='';
-        $first = true;
-        foreach ( $fields as $key => $value ) {
-            if( in_array( $key, $forbiddenFields ) ){
-                continue;
-            }
-            
-            if( $first ){
-                $first = false;
-            }else{
-                $query.=",";
-            }
-            $query.= "(%d, %s, %s)";
+            foreach ( $fields as $key => $value ) {
+                if( in_array( $key, $forbiddenFields ) ){
+                    continue;
+                }
+                
+                if( $first ){
+                    $first = false;
+                }else{
+                    $query.=",";
+                }
+                $query.= "(%d, %s, %s)";
 
-            if ( isset( $customTitles[ $key ] ) ){
-                $title .= $value.' | ';
+                if ( isset( $customTitles[ $key ] ) ){
+                    $title .= $value.' | ';
+                }
+
+                $values[]=$my_id;
+                $values[]=$key;
+                $values[]=$value;
             }
 
-            $values[]=$my_id;
-            $values[]=$key;
-            $values[]=$value;
-        }
+            if( $title !== '' ){
+                $title = substr( $title, 0, -3 );
+                $wpdb->update($table, [ 'rgm_title'=>$title ], array( 'rgm_id'=>$my_id ) );
+            }
 
-        if( $title !== '' ){
-            $title = substr( $title, 0, -3 );
-            $wpdb->update($table, [ 'rgm_title'=>$title ], array( 'rgm_id'=>$my_id ) );
+            $wpdb->query( 
+                $wpdb->prepare($query,$values)
+            );
+            $wpdb->query('COMMIT');
         }
-
-        $wpdb->query( 
-            $wpdb->prepare($query,$values)
-        );
-        $wpdb->query('COMMIT');
     }
 
     /** Function to get a stamp that can be invoked via ajax

@@ -95,6 +95,15 @@ class Option
     const POW_IP_WHITELIST = self::PREFIX . 'pow_ip_whitelist';
 
     /** @var string */
+    const POW_SITE_WHITELIST = self::PREFIX . 'pow_site_whitelist';
+
+    /** @var bool */
+    const POW_APPLY_REST = self::PREFIX . 'pow_apply_rest';
+
+    /** @var bool */
+    const POW_SAVE_CART = self::PREFIX . 'pow_save_cart';
+
+    /** @var string */
     const HASH = self::PREFIX . 'hash';
 
     /** @var string */

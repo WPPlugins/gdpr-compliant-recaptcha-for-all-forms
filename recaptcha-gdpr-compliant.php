@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 2.4.1
+	 * Version: 2.5
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig

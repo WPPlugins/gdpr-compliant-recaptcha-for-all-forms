@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.2
-Stable tag: 2.4.1
+Stable tag: 2.5
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -82,6 +82,20 @@ The spam-check and the respective blocking of spam happens independently of all 
 To flag and to save submissions correctly in your inbox requires your form to use Wordpress-standards. Many form-builders define an own standard and therefore manipulate post-variables.
 Therefore the initially posted parameters either do not achieve the processing of the plugin, or they achieve it in an unknown form that is not treated correctly.
 If you recognize this behaviour, I would be glad if you gave me a notice in the support forum and usually I would ad specific support for your form-builder.
+= Problems with WooCommerce/ Jetpack activation =
+If you face problems with the activation of Jetpack this may occur during the handshake-procedure of jetpack. This procedure acts like a bot, when it passes a passphrase from a certain IP adress to an automatically generated form on your site. 
+In order to get this fixed, you need either to disable the option "Apply on REST-API", or to whitelist the respective form that is used to exchange the passphrase. 
+Usually you need to process the following steps for whitelisting:
+1. Check the spam folder for the respective message that has been blocked
+2. Copy the site-adress "from_site" 
+3. Paste the site-adress into the option "Site-Whitelist" on the properties site 
+4. Press save
+Usually you need to whitelist two different sites to connect jetpack:
+1. To connect the site: your-domnain-without-protocol/?rest_route=/jetpack/v4/verify_registration/
+2. To connect your user: your-domnain-without-protocol/?rest_route=/jetpack/v4/remote_authorize/
+= Problems with activation/ installation of other plugins =
+If you face problems with other plugins (i.e. during plugin installation/ activation) this may occur during handshake-procedures, or during maintenance of your plugin from the vendor. These procedures usually act like bots, as they pass a code or contents via certain automatically generated forms on your site.
+In order to get this fixed you can either disable the option "Apply on REST-API", or whitelist the IP address of your vendor, or you can whitelist the page which contains the maintenance form. In order to check whether such a problem occurs you can check the spam folder of this plugin. Here you find the site adress that you can use for whitelisting as "from_site" too
 = Can't get my problems fixed =
 1. Important messages could be shown in browser console (F12) on problematic page
 2. Whenever you post something to the support forum, try to hand over all details
@@ -138,6 +152,12 @@ $blockSpam = $filteredValue[ 'blockSpam' ];
 $newFields = $filteredValue[ 'fields' ];
 
 == Changelog ==
+= 2.5 =
+* Added support for flagging messages for forminator and WPForms
+* Added Whitelisting for sites
+* Added option to disable/ enable REST API - support / may solve several compatibility issues with other plugins that do handshakes, or are maintained from the plugin vendor via REST API
+* Added option to filter WooCommerce shopping carts from beeing saved
+* Added a possibility to integrate this plugin into certain form builders via the new method spam_check( $fields )
 = 2.4.1 =
 * Dashboad-widget can be seen only by administrators now
 * Support for WP forms added

@@ -668,12 +668,8 @@ class Message_Page
         ?>
         </select>
         <input type="button" class="ApplyButton" id="ApplyButton" name="ApplyButton" value="<?php _e( 'Apply', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doMessageAction(event);" />
+        <input type="button" class="DeleteAllButton" id="DeleteAllButton" name="DeleteAllButton" value="<?php _e( 'Delete all', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doDeleteAll(event);" />
         <?php
-        if( $messageType != 1 ){
-            ?>
-            <input type="button" class="DeleteAllButton" id="DeleteAllButton" name="DeleteAllButton" value="<?php _e( 'Delete all', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doDeleteAll(event);" />
-            <?php
-        }
         _e( 'Search', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>: <input type="text" class="messageSearch" name="messageSearch" /><br>
         <?php
         return;

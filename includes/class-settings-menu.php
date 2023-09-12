@@ -178,6 +178,14 @@ class Settings_Menu
                 'Saving Messages',
                 '🔤'
             ),
+            Option::POW_SAVE_CART => new Option(
+                __( 'Save WooCommerce shopping carts', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                true,
+                __("Specifies whether shopping carts from WooCommerce shall be saved as messages. If you get too many messages from shopping carts, you can disable this option.", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Saving Messages',
+                '🛒'
+            ),
             Option::POW_LOGGED_IN => new Option(
                 __( 'Apply when logged in', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 Option::BOOL,
@@ -198,6 +206,14 @@ class Settings_Menu
                     Because, if anything goes wrong the plugin will block your login", 'gdpr-compliant-recaptcha-for-all-forms' ),
                 'Scope',
                 '🔒'
+            ),
+            Option::POW_APPLY_REST => new Option(
+                __( 'Apply on REST-API', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                __( "This option improves the site-security a lot. But beware, several plugins use the REST-API for handshake-procedures, or plugin-maintenance by the vendor. In this case you can control the specific access via the whitelisting options one-by-one.", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                'Scope',
+                '🖥️'
             ),
             Option::POW_IP_WHITELIST => new Option(
                 __( 'IP-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
