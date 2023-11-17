@@ -458,7 +458,11 @@ class Settings_Menu
                 // Retrieve the raw option value as an array
                 $raw_option_value = get_option( $id, array() );
                 // Filter the array values as strings
-                $filtered_value = array_map( 'filter_var', $raw_option_value, array_fill( 0, count( $raw_option_value ), FILTER_SANITIZE_STRING ) );
+
+                $filtered_value = array_map(function($value) {
+                    return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+                }, $raw_option_value);
+                //$filtered_value = array_map( 'filter_var', $raw_option_value, array_fill( 0, count( $raw_option_value ), FILTER_SANITIZE_STRING ) );
                 $option->setValue( $filtered_value );
             } else {
                 $filter = $this->get_option_filter( $type );

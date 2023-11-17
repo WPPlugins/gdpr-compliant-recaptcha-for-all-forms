@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 3.0.6
+	 * Version: 3.0.7
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -25,6 +25,8 @@
 	 */
 	class RCM_Main
 	{
+		/** Current version of the plugin */
+		private $version = '3.0.7';
 
 		/** Holding the instance of this class */
 		public static $instance;
@@ -160,7 +162,7 @@
 			$table_name_details = $wpdb->prefix.'recaptcha_gdpr_details_rgd';
 			//Table for the spam-check-stamps
 			$table_name_stamp = $wpdb->prefix.'recaptcha_gdpr_stamp_rgs';
-			
+
 			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
 			//Check whether the table exists already
 			if ( ! $wpdb->get_var( $query ) == $table_name_mail ) {
@@ -171,6 +173,8 @@
 					, rgm_type INT
 					, rgm_date DATETIME
 					, rgm_title VARCHAR(21844)
+					, rgm_ajax INT
+					, rgm_action VARCHAR(500)
 					, PRIMARY KEY (rgm_id)
 					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 				");
@@ -206,6 +210,28 @@
 					, PRIMARY KEY (rgs_id)
 					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 				");
+
+			}
+
+			$current_version = get_option( Option::POW_VERSION );
+
+			// Check the plugin version
+			if ( ! $current_version || version_compare( $this->version, $current_version, '>' ) ){
+				
+				//Update tables for older versions
+				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
+				//Check whether the table exists already
+				if ( $wpdb->get_var( $query ) == $table_name_mail ) {
+
+					$results = $wpdb->query( "
+						ALTER TABLE " . $table_name_mail . "
+						ADD COLUMN rgm_ajax INT,
+						ADD COLUMN rgm_action VARCHAR(500);
+					");
+
+				}
+
+				update_option( Option::POW_VERSION, $this->version );
 
 			}
 

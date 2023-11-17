@@ -52,6 +52,9 @@ class Option
     /** @var boolean */
     const POW_INSTALLED = self::PREFIX . 'pow_installed';
 
+    /** @var String */
+    const POW_VERSION = self::PREFIX . 'pow_version';
+
     /** @var string */
     const POW_SALT = self::PREFIX . 'pow_salt';
 

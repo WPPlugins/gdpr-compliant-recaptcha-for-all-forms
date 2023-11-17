@@ -55,13 +55,15 @@ class Stamp
         $lines = preg_split('/\n|\r/', get_option( Option::POW_SITE_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
         if ( count( $lines ) > 0 ){
             foreach ($lines as $line) {
-                if ( strpos( $posted_site, trim ( $line ) ) === 0 ){
+                if ( is_string( $posted_site ) && is_string( trim ( $line ) ) && strpos( $posted_site, trim ( $line ) ) === 0 ){
                     $site_whitelisted = true;
                 }
             }
         }
-        if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
-            || strpos( $posted_site, '/wp-cron.php' ) 
+        if( is_string( $posted_site ) && 
+            ( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
+              || strpos( $posted_site, '/wp-cron.php' ) 
+            )
         ){
             $site_whitelisted = true;
         }
@@ -72,7 +74,7 @@ class Stamp
             if( isset( $_SERVER['HTTP_HOST'] ) ){
                 $current_domain = $_SERVER['HTTP_HOST'] . '/?rest_route=';
                 $domain_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $current_domain );
-                if ( strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ){
+                if ( is_string( $referrer_without_protocol ) && is_string( $domain_without_protocol ) && strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ) {
                     $is_restroute = true;
                 }
             }
@@ -81,7 +83,15 @@ class Stamp
         $logged_out = array_key_exists( 'loggedout', $_REQUEST ) ? $_REQUEST[ 'loggedout' ] : false;
         $interim_login = array_key_exists( 'interim-login', $_REQUEST ) ? $_REQUEST[ 'interim-login' ] : false;
         //If the client, the site, the rest-route, or the action is whitelisted, stop the further processing
-        if( ! $ip_whitelisted && ! $site_whitelisted && ! $is_restroute && ( strpos( $referrer_without_protocol, '/wp-admin/' ) === false || $logged_out || $interim_login ) ) {
+        if( ! $ip_whitelisted 
+            && ! $site_whitelisted 
+            && ! $is_restroute 
+            && ( 
+                    ( is_string( $referrer_without_protocol ) && strpos( $referrer_without_protocol, '/wp-admin/' ) === false )
+                    || $logged_out 
+                    || $interim_login 
+            ) 
+        ) {
             $ajax = defined('DOING_AJAX') && DOING_AJAX;
             $action = isset( $_REQUEST[ 'action' ] ) ? sanitize_text_field( $_REQUEST[ 'action' ] ) : '';
             /*if( ! $action ){
@@ -139,7 +149,10 @@ class Stamp
                             'wpforms_*', // wpforms
                             'wps-limit-login-unlock', 'wpslimitlogin_rated', // wps-limit-login
                             'wpcf7-update-welcome-panel', // contact form 7
-                            'forminator_*', 'wpmudev_notices_action' // Forminator
+                            'forminator_*', 'wpmudev_notices_action', // Forminator
+                            'et_fb_*', 'et_pb_*', // Divi
+                            'heartbeat', // WordPress
+                            'shield_action', //
                         );
 
                         //Array to exclude specific values from used matching-patterns
@@ -604,7 +617,8 @@ class Stamp
                             $field_link = &accessObjectOrArray( $gdpr_fields, html_entity_decode( $args[ 0 ] ) );
                             $post_link = &accessObjectOrArray( $_POST, html_entity_decode( $args[ 0 ] ) );
                             if ( isset( $field_link ) ){
-                                $prefix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                                $prefix = htmlspecialchars( $args[1], ENT_QUOTES, 'UTF-8' );
+                                //$prefix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
                                 $post_link = $prefix . $post_link;
                                 $field_link = $prefix . $field_link;
                             }
@@ -620,8 +634,10 @@ class Stamp
                         $args =  explode(":", $line);
                         if ( count( $args ) == 2 ){
                             
-                            $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                            $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                            $field = htmlspecialchars( $args[0], ENT_QUOTES, 'UTF-8' );
+                            $value = htmlspecialchars( $args[1], ENT_QUOTES, 'UTF-8' );
+                            //$field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
+                            //$value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
                             $_POST[ $field ] = $value;
                             $gdpr_fields[ $field ] = $value;
                         }
@@ -764,11 +780,12 @@ class Stamp
         ) {
             $forbiddenFields = [];
             if( isset( $fields[ 'hashPWFields' ] ) ){
-                $decodedValue=filter_var( base64_decode( $fields[ 'hashPWFields' ] ), FILTER_SANITIZE_STRING );
+                $decodedValue = base64_decode( $fields[ 'hashPWFields' ] );
                 $lines = preg_split('/\n|\r/', $decodedValue, -1, PREG_SPLIT_NO_EMPTY);
                 if ( count( $lines ) > 0 ){
                     foreach ( $lines as $line ) {
-                        $value = filter_var( $line, FILTER_SANITIZE_STRING );
+                        $value = htmlspecialchars($line, ENT_QUOTES, 'UTF-8');
+                        //$value = filter_var( $line, FILTER_SANITIZE_STRING );
                         $forbiddenFields[] = $value;
                     }
                 }
@@ -786,7 +803,8 @@ class Stamp
             $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
             if ( count( $lines ) > 0 ){
                 foreach ( $lines as $line ) {
-                    $value = filter_var( $line, FILTER_SANITIZE_STRING );
+                    //$value = filter_var( $line, FILTER_SANITIZE_STRING );
+                    $value = htmlspecialchars($line, ENT_QUOTES, 'UTF-8');
                     $customTitles[ $value ] = $value;
                 }
             }
@@ -794,9 +812,11 @@ class Stamp
             $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
             $data = array(
                             'rgm_type' => $message_type,
-                            'rgm_date' => current_time( 'mysql' )
+                            'rgm_date' => current_time( 'mysql' ),
+                            'rgm_ajax' => $ajax,
+                            'rgm_action' => $action,
                         );
-            $format = array( '%d','%s' );
+            $format = array( '%d','%s', '%d', '%s' );
             $wpdb->insert( $table, $data, $format );
             $my_id = $wpdb->insert_id;
 
@@ -824,7 +844,7 @@ class Stamp
                 $fields[ 'action' ] = $action;
             }
 
-            function generate_paths( $my_id , $data, $current_path = '', $query = '', $first, $customTitles , $title ) {
+            function generate_paths( $my_id , $data, $current_path, $query, $first, $customTitles , $title ) {
                 $values = [];
             
                 foreach ($data as $key => $value) {
@@ -988,7 +1008,7 @@ class Stamp
         //The validation of the hashStamp and the nonce is what this whole function is about.
         //The stamp is used to determine whether a valid hash and a valid nonce is given.
         //If either or are crap, we know that the input was manipulated.
-        $stamp = filter_var( $fields[ 'hashStamp' ], FILTER_SANITIZE_STRING );
+        $stamp = preg_replace('/[^a-zA-Z0-9]/', '', $fields['hashStamp']);
         $nonce = $client_difficulty = '';
 
         // If the difficulty level is not of type int, it has been manipulated and thus remains empty.

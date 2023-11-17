@@ -36,6 +36,7 @@ class Message_Page
         add_action( 'wp_ajax_render_message', [ $this, 'render_message' ] );
         add_action( 'wp_ajax_change_message_type', [ $this, 'change_message_type' ] );
         add_action( 'wp_ajax_delete_message', [ $this, 'delete_message' ] );
+        add_action( 'wp_ajax_save_whitelist_parameter', [ $this, 'save_whitelist_parameter_callback' ] );
     }
 
 
@@ -431,6 +432,34 @@ class Message_Page
                 }
 
             }
+
+            function saveWhitelistParameter(e, whitelistKey, buttonId) {
+                e.preventDefault();
+                var xhr = new XMLHttpRequest();
+                xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>', true);
+                xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+
+                xhr.onload = function() {
+                    if (xhr.status === 200) {
+                        var response = JSON.parse(xhr.responseText);
+                        if (response.success == 1) {
+                            // Den Button ausblenden
+                            document.getElementById(buttonId).style.display = "none";
+                            alert( response.data.message );
+                        } else {
+                            // Fehler beim Speichern
+                            alert( response.data.error_message );
+                        }
+                    }
+                };
+
+                xhr.send(
+                    "action=save_whitelist_parameter" +
+                    "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
+                    "&whitelistKey=" + whitelistKey +
+                    "&security_nonce=<?php echo( wp_create_nonce( "save_whitelist_nonce_" . esc_js( $messageType ) )); ?>"
+                );
+            }
         </script>
         <?php
     }
@@ -479,8 +508,8 @@ class Message_Page
         foreach ( $details as $detail ) {
             $html_details .= '
                 <tr class="table-body">
-                    <td class="returnAttribute">'.esc_attr($detail->rgd_attribute).':</td>
-                    <td class="returnAttribute">'.esc_attr($detail->rgd_value).'</td>
+                    <td class="returnAttribute">' . esc_attr( $detail->rgd_attribute ) . ':</td>
+                    <td class="returnAttribute">' . esc_attr( $detail->rgd_value ) . '</td>
                 </tr>
             ';
         }
@@ -491,6 +520,53 @@ class Message_Page
         );
 
         wp_send_json( $array_result );
+    }
+
+    /** Whitelist Ajax-Action*/
+    function save_whitelist_parameter_callback() {
+
+        // Überprüfen der Sicherheitsnonce
+        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
+        $security_nonce = filter_var( $_POST[ 'security_nonce' ], FILTER_UNSAFE_RAW );
+
+        if ( ! wp_verify_nonce( $security_nonce, 'save_whitelist_nonce_' . $message_type ) ) {
+            $array_result = array(
+                'error_message' => __( 'Unauthorized request!', 'gdpr-compliant-recaptcha-for-all-forms' )
+            );
+            wp_send_json_error( $array_result );
+            exit;
+        }
+    
+        // Get whitelisting parameters
+        $whitelist_key = sanitize_text_field( $_POST[ 'whitelistKey' ] );
+    
+        $existing_option = get_option( Option::POW_ACTION_WHITELIST );
+        $existing_lines = explode( "\n", $existing_option );
+    
+        // Check, whether the whitelisting-parameter already exists
+        if ( ! in_array( $whitelist_key, $existing_lines ) ) {
+            // If not add the new parameter
+            $existing_lines[] = $whitelist_key;
+    
+            // Transform to String again
+            $updated_option = implode( "\n", $existing_lines );
+    
+            // Save the option
+            update_option( Option::POW_ACTION_WHITELIST, $updated_option );
+    
+            // Erfolgsmeldung zurückgeben
+            wp_send_json_success( 
+                array( 
+                    'message' => __( 'Ajax-action successfully whitelisted.', 'gdpr-compliant-recaptcha-for-all-forms' ) 
+                ) 
+            );
+        } else {
+            // Whitelisting parametert already in place
+            wp_send_json_success( array( 'message' => __( 'Ajax-action already whitelisted.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
+        }
+    
+        //wp_die();
+        exit;
     }
 
     /** Add the page for saved messages */
@@ -548,6 +624,17 @@ class Message_Page
             $rgm_id = esc_attr( $message->rgm_id );
             $rgm_title = esc_attr( $message->rgm_title );
             $rgm_date = esc_attr( $message->rgm_date );
+            $rgm_ajax = esc_attr( $message->rgm_ajax );
+            $rgm_action = esc_attr( $message->rgm_action );
+            $action_whitelisted = false;
+
+            $existing_option = get_option( Option::POW_ACTION_WHITELIST );
+            $existing_lines = explode( "\n", $existing_option );
+        
+            // Check, whether the whitelisting-parameter already exists
+            if ( in_array( $rgm_action, $existing_lines ) )
+                $action_whitelisted = true;
+
 
             $html.= '
                 <table id="resultTable">
@@ -587,6 +674,14 @@ class Message_Page
                             <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'3' ).'" />
                             <input type="submit" class="trashButton" id="trashButton" name="trashButton" value="'.__( 'Move to Trash', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
                         </form>
+                ';
+            }
+            if ( $message_type == 2 && $rgm_ajax && $rgm_action && ! $action_whitelisted ){
+                $html.= '
+                    <form id="whitelistForm'.$rgm_id.'" onSubmit="saveWhitelistParameter(event, \''.$rgm_action.'\', \'block_Button_' . $rgm_id . '\');">
+                        <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
+                        <input type="submit" id="block_Button_' . $rgm_id . '" class="blockButton" name="blockButton" value="'.__('Whitelist type of submission', 'gdpr-compliant-recaptcha-for-all-forms').'" />
+                    </form>
                 ';
             }
             if ( $message_type == 3 ){
