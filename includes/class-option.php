@@ -130,6 +130,9 @@ class Option
     /** @var int */
     const POW_CRON_DELETE_TRASH = self::PREFIX . 'pow_cron_delete_trash';
 
+    /** @var Text */
+    const POW_ERROR_MESSAGE = self::PREFIX . 'pow_error_message';
+
     /** @var string */
     const HASH = self::PREFIX . 'hash';
 

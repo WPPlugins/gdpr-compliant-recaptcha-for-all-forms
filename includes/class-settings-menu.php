@@ -148,6 +148,20 @@ class Settings_Menu
                 __( 'Spam Processing', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '+'
             ),
+            Option::POW_ERROR_MESSAGE => new Option(
+                __( 'Error message', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::STRING,
+                __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                __("
+                    Here you can define an error message, that is shown to the frontend if a message has been identified as spam.
+                    <br>
+                    <br>Usually users will never see these messages, but if anything goes wrong, you have the chance to give some meaningfull advice.
+                    <br>
+                    <br>For some form builders, or other relevant plugins the error message won't pop up. This due to the fact that each plugin is using its own formats.
+                ", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                __( 'Spam Processing', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '❌'
+            ),
             Option::POW_SIMULATE_SPAM => new Option(
                 __( 'Simulate spam messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 Option::BOOL,

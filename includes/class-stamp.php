@@ -88,7 +88,8 @@ class Stamp
             && ! $site_whitelisted 
             && ! $is_restroute 
             && ( 
-                    ( is_string( $referrer_without_protocol ) && strpos( $referrer_without_protocol, '/wp-admin/' ) === false )
+                    ( is_string( $referrer_without_protocol ) && strpos( $referrer_without_protocol, '/wp-admin/' ) == false )
+                    || ! is_string( $referrer_without_protocol )
                     || $logged_out 
                     || $interim_login 
             ) 
@@ -114,7 +115,7 @@ class Stamp
                                     || isset( $_REQUEST[ $action ] ) //explicitly listed post-attribute
                                 ){
                                     add_action( 'init', [ $this, 'run' ] );
-                                    return $this->check_submit( null, $_POST, null, 'ajax-call', $action, $ajax );
+                                    return $this->check_submit( null, $_POST, 'ajax-call', $action, $ajax );
                                     break;
                                 }
                             }
@@ -167,7 +168,7 @@ class Stamp
                             ) 
                         ){
                             add_action( 'init', [ $this, 'run' ] );
-                            return $this->check_submit( null, $_POST, null, 'ajax-call', $action, $ajax );
+                            return $this->check_submit( null, $_POST, 'ajax-call', $action, $ajax );
                         }
                     }
                 }else{
@@ -179,6 +180,17 @@ class Stamp
                     //Do not apply if the request is a wordfence_syncAttackData-Request from Wordfence
                     if ( ! ( isset( $_POST[ 'wordfence_syncAttackData' ] ) && count( $_POST ) === 1 ) ) {
                         add_action( 'init', [ $this, 'run' ] );
+                        //Specific posts as proprietary ajax calls
+                        //WooCommerce
+                        if( 
+                            (
+                                isset( $_POST[ 'update_cart' ] ) && isset( $_POST[ 'cart' ] ) && isset( $_POST[ 'woocommerce-cart-nonce' ] ) 
+                            ) || (
+                                isset( $_REQUEST[ 'wc-ajax' ] ) && $_REQUEST[ 'wc-ajax' ] == 'checkout'
+                            )
+                        ){
+                            return $this->check_submit( null, $_POST, 'specific call' );
+                        }
                     }
                 }
             }
@@ -224,35 +236,45 @@ class Stamp
                 add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
                 if( get_option( Option::POW_BLOCK_LOGIN ) ){
                     add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
+                    add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
+                    add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
+                    add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
+                    add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
                 }
-                if( isset( $_SERVER['REQUEST_METHOD'] ) ){
+                add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
+                add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
+                add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
+                /*if( isset( $_SERVER['REQUEST_METHOD'] ) ){
                     if( $_SERVER['REQUEST_METHOD'] == 'POST' ){
-                        return $this->check_submit( null, $_POST, null, 'ordinary submission' );
+                        return $this->check_submit( $_POST, 'ordinary submission' );
                     }
-                }
+                }*/
             }
         }
     }
 
-    /** If a post from thrive architect comes in 
-    */
-    /*public function pre_process_thrive( $wp ){
-        return $this->pre_process_submission( $wp, null, null, 'thrive' );
-    }*/
-
-    /** If a post from elementor comes in 
-    */
-    /*public function pre_process_elementor( $record, $ajax_handler ){
-        // get fields using method in Form_Record class
-        //$fields = new \StdClass();
-        $fields = [];
-        // Get all fields of the elementor-form
-        $raw_fields = $record->get( 'fields' );
-        foreach ( $raw_fields as $id => $field ) {
-            $fields[ $id ] = $field['value'];
+    /** Pre-Process-variables */
+    public function pre_process_submission( $wp = null ){
+        if( ! is_admin() ){
+            $fields = $_POST;
+            // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
+            if( $fields 
+                /*&& ! ( count( $fields ) == 1
+                        && ( isset( $fields[ 'time' ] )  // Wordpress during loading a page
+                            || isset( $fields[ 'course_id' ] ) // Thrive apprentice during loading a course
+                            || isset( $fields[ 'comment_data' ] ) // Thrive apprentice during loading comments
+                        )
+                    )*/
+            ){
+                return $this->check_submit( $wp, $fields );
+            }else{
+                return $wp;
+            }
+        }else{
+            return $wp;
         }
-        $this->pre_process_submission( null, $fields, $ajax_handler, 'elementor' );
-    }*/
+    }
+
 
     /** Adding a script to the header of each page. 
      * It is not enqeued as within the script domain related variables 
@@ -555,13 +577,14 @@ class Stamp
      * 
      */
     public function spam_check( $gdpr_fields ){
-        return $this->check_submit( null, $gdpr_fields, null, 'hook' );
+        return $this->check_submit( null, $gdpr_fields, 'hook' );
     }
 
     /** Check whether a valid stamp and nonce are given
      * 
      */
-    public function check_submit( $wp = null, $gdpr_fields = null, $ajax_handler = null, $form_builder = null, $action = null, $ajax = null ){
+    public function check_submit( $wp = null, $gdpr_fields = null, $form_builder = '', $action = null, $ajax = null ){
+
         $this->plugin_spam = false;
 
         // Process the spam check
@@ -585,7 +608,6 @@ class Stamp
         }
 
         if( $gdpr_fields ){
-
             // If message shall be flagged and message is spam
             if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
                 // Line by line for prefixes
@@ -670,7 +692,9 @@ class Stamp
 
         // If spam shall be blocked and message is spam
         if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
-            $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
+            $error_message = get_option( Option::POW_ERROR_MESSAGE );
+            if ( ! $error_message )
+                $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
             // block spam
             if ( $action && $action == 'forminator_submit_form_custom-forms' ){
                 $response = array(
@@ -743,6 +767,20 @@ class Stamp
                 header('Content-Type: application/json');
                 echo( json_encode( $response, JSON_PRETTY_PRINT ) );
                 exit;
+            }else if( $action && $action == 'fluentform_submit' ){ //FLUENT FORMS
+                $response = array(
+                    'success' => false,
+                    'result' => array(
+                        'message' => $error_message,
+                    ),
+                    'error' => $error_message,
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response ) );
+                exit;
+            }else if( $action && $action == 'wpdAddComment' ){ //wpDiscuz
+                echo( $error_message );
+                exit;
             }else if( $ajax ){ //unknown editor but is ajax
                 $response = array(
                     'error'=> true,
@@ -777,7 +815,13 @@ class Stamp
     public function save_message( $fields, $action, $ajax ){
         //Check for WooCommerce shopping carts and whether they shall be saved
         if ( get_option( Option::POW_SAVE_CART )
-            || ! isset( $fields[ 'add-to-cart' ] ) 
+            || ! ( 
+                isset( $fields[ 'add-to-cart' ] ) 
+                || ( 
+                    isset( $fields[ 'update_cart' ] ) 
+                    && isset( $fields[ 'woocommerce-cart-nonce' ] )
+                )
+            )
         ) {
             $forbiddenFields = [];
             if( isset( $fields[ 'hashPWFields' ] ) ){
