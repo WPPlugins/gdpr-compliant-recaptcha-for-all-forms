@@ -59,11 +59,11 @@ class Stamp
                     $site_whitelisted = true;
                 }
             }
-            if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
-                || strpos( $posted_site, '/wp-cron.php' ) 
-            ){
-                $site_whitelisted = true;
-            }
+        }
+        if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
+            || strpos( $posted_site, '/wp-cron.php' ) 
+        ){
+            $site_whitelisted = true;
         }
 
         //Check whether a rest route is used and whether it shall be processed
