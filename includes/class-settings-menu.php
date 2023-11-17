@@ -3,7 +3,6 @@
 namespace VENDOR\RECAPTCHA_GDPR_COMPLIANT;
 
 defined( 'ABSPATH' ) or die( 'Are you ok?' );
-
 /**
  * Class Message_Page: Reflects the module for the administration of messages
  */
@@ -16,6 +15,9 @@ class Settings_Menu
 
     /** String that represents the name of the plugin */
     private $plugin_name;
+
+    /** Feld der Optionen */
+    private $options;
 
     /** Option based action */
     const RCM_ACTION = Option::PREFIX . 'action';

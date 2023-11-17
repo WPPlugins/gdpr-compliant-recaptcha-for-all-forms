@@ -79,7 +79,7 @@ class Message_Page
             Option::PREFIX . 'messages',
             [ $this, 'message_page' ],
             'dashicons-email-alt2',
-            get_option( Option::POW_MENU_POSITION )
+            get_option( Option::POW_MENU_POSITION ) ? get_option( Option::POW_MENU_POSITION ) : 0
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
 
@@ -143,7 +143,7 @@ class Message_Page
         ];
         $search = null;
         if ( array_key_exists( 'search', $_POST ) )
-            $search = filter_var( $_POST[ 'search' ], FILTER_SANITIZE_STRING );
+            $search = filter_var( $_POST[ 'search' ], FILTER_UNSAFE_RAW );
         $rows = Option::get_rows( $search , $messageType );
         $this->show_evaluation_request( $messageType, $rows );
         ?>
@@ -454,7 +454,7 @@ class Message_Page
         }else{
             $message_type = filter_var( $_POST[ 'messageType' ], FILTER_SANITIZE_NUMBER_INT );
             $message_id = filter_var( $_POST[ 'messageID' ], FILTER_SANITIZE_NUMBER_INT );
-            $message_nonce = filter_var( $_POST[ 'message_nonce' ], FILTER_SANITIZE_STRING );
+            $message_nonce = filter_var( $_POST[ 'message_nonce' ], FILTER_UNSAFE_RAW );
             if( ! wp_verify_nonce( $message_nonce, 'get-detail-'.$message_id.$message_type ) ){
                 $array_result = array(
                     'success' => 0,
@@ -512,9 +512,9 @@ class Message_Page
             wp_send_json( $array_result );
             exit;
         }else{
-            $search = filter_var( $_POST[ 'search' ], FILTER_SANITIZE_STRING );
+            $search = filter_var( $_POST[ 'search' ], FILTER_UNSAFE_RAW );
             $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-            $search_nonce = filter_var( $_POST[ 'search_nonce' ], FILTER_SANITIZE_STRING );
+            $search_nonce = filter_var( $_POST[ 'search_nonce' ], FILTER_UNSAFE_RAW );
             if( ! wp_verify_nonce( $search_nonce, 'render-messages_' . $message_type ) ){
                 $array_result = array(
                     'success' => 0,

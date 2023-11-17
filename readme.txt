@@ -2,8 +2,8 @@
 Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
-Tested up to: 6.2
-Stable tag: 2.5.1
+Tested up to: 6.3.1
+Stable tag: 2.5.2
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -14,6 +14,7 @@ Protects all forms and logins against spam and brute-force. Invisible and GDPR-c
 == Description ==
 
 [youtube https://youtu.be/l2TUKj0sfz4]
+[youtube https://youtu.be/SWFlzs4vGck]
 
 Protect all your forms and logins against spam and brute-force attacks. The plugin is invisible and compliant to GDPR (RGPD, DSGVO). 
 It has a lot of options on the one hand and comes with a well balanced default configuration. Thus it starts working very well, as soon as it is activated.
@@ -96,6 +97,8 @@ Usually you need to whitelist two different sites to connect jetpack:
 = Problems with activation/ installation of other plugins =
 If you face problems with other plugins (i.e. during plugin installation/ activation) this may occur during handshake-procedures, or during maintenance of your plugin from the vendor. These procedures usually act like bots, as they pass a code or contents via certain automatically generated forms on your site.
 In order to get this fixed you can either disable the option "Apply on REST-API", or whitelist the IP address of your vendor, or you can whitelist the page which contains the maintenance form. In order to check whether such a problem occurs you can check the spam folder of this plugin. Here you find the site adress that you can use for whitelisting as "from_site" too
+= Problems with Borlabs Script Blocker =
+When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn't work properly, as it doesn't show any JavaScripts. Just deactivate this plugin for the scan and activate it again after the scan.
 = Can't get my problems fixed =
 1. Important messages could be shown in browser console (F12) on problematic page
 2. Whenever you post something to the support forum, try to hand over all details
@@ -152,6 +155,10 @@ $blockSpam = $filteredValue[ 'blockSpam' ];
 $newFields = $filteredValue[ 'fields' ];
 
 == Changelog ==
+= 2.5.2 =
+* Deprecated usage of dynamic options replaced
+* Deprecated Filter_Sanitize_String replaced
+* Menu position warning fixed
 = 2.5.1 =
 * Option to filter WooCommerce shopping carts adjusted
 = 2.5 =

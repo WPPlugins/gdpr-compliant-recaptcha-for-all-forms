@@ -46,7 +46,9 @@ class Stamp
 
         //Check whether the site is whitelisted
         $site_whitelisted = false;
-        $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
+        $referrer_without_protocol = null;
+        if( array_key_exists( 'HTTP_REFERER', $_SERVER ) )
+            $referrer_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'HTTP_REFERER' ] );
         $posted_site = $referrer_without_protocol;
         $lines = preg_split('/\n|\r/', get_option( Option::POW_SITE_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
         if ( count( $lines ) > 0 ){
@@ -60,7 +62,7 @@ class Stamp
         
         if( ! get_option( Option::POW_APPLY_REST ) ){
             $current_domain = $_SERVER['HTTP_HOST'] . '/?rest_route=';
-            $domain_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $current_domain);
+            $domain_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $current_domain );
             if ( strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ){
                 error_log('is rest route');
                 $is_restroute = true;
