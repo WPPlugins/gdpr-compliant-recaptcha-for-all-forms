@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.2
-Stable tag: 2.5
+Stable tag: 2.5.1
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -152,6 +152,8 @@ $blockSpam = $filteredValue[ 'blockSpam' ];
 $newFields = $filteredValue[ 'fields' ];
 
 == Changelog ==
+= 2.5.1 =
+* Option to filter WooCommerce shopping carts adjusted
 = 2.5 =
 * Added support for flagging messages for forminator and WPForms
 * Added Whitelisting for sites

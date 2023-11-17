@@ -638,7 +638,7 @@ class Stamp
     public function save_message( $fields ){
         //Check for CooCommerce shopping carts and whether they shall be saved
         if ( get_option( Option::POW_SAVE_CART )
-            || ! isset( $fields[ 'add_to_cart' ] ) 
+            || ! isset( $fields[ 'add-to-cart' ] ) 
         ) {
             $forbiddenFields = [];
             if( isset( $fields[ 'hashPWFields' ] ) ){
