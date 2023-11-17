@@ -84,12 +84,12 @@ class Stamp
         if( ! $ip_whitelisted && ! $site_whitelisted && ! $is_restroute && ( strpos( $referrer_without_protocol, '/wp-admin/' ) === false || $logged_out || $interim_login ) ) {
             $ajax = defined('DOING_AJAX') && DOING_AJAX;
             $action = isset( $_REQUEST[ 'action' ] ) ? sanitize_text_field( $_REQUEST[ 'action' ] ) : '';
-            if( ! $action ){
-                if ( !empty( $_REQUEST ) ) {
+            /*if( ! $action ){
+                if ( ! empty( $_REQUEST ) ) {
                     reset( $_REQUEST );
                     $action = key( $_REQUEST ) . '_' . current( $_REQUEST );
                 }
-            }
+            }*/
             //Ajax-calls get a different treatment
             if( $ajax ){
                 //Post-requests from the plugin
@@ -133,7 +133,7 @@ class Stamp
                         $exclusion_array = array(
                             'wordfence_*', // Wordfence
                             'tcb_editor_ajax', 'tve_dash_front_ajax', 'tie_save_image_content', 'tie_save_image_file', // Thrive
-                            'wp_1_wc_privacy_cleanup', 'as_async_request_queue_runner', // WooCommerce
+                            'woocommerce_*', 'wp_1_wc_privacy_cleanup', 'as_async_request_queue_runner', // WooCommerce
                             'wp_mail_smtp_*', 'health-check-email-domain_check_test', 'wp_async_request', // wp-mail-smtp
                             'wp_optimize_ajax', 'save-widget', 'update-widget', 'updraft_*', // wp-optimize
                             'wpforms_*', // wpforms
@@ -162,7 +162,10 @@ class Stamp
             }else{
                 //Do not apply if login shall not be blocked
                 if( ! ( ! get_option( Option::POW_BLOCK_LOGIN ) && isset( $_REQUEST[ 'wp-submit' ] ) ) ){
-                    add_action( 'init', [ $this, 'run' ] );
+                    //Do not apply if the request is a wordfence_syncAttackData-Request from Wordfence
+                    if ( ! ( isset( $_POST[ 'wordfence_syncAttackData' ] ) && count( $_POST ) === 1 ) ) {
+                        add_action( 'init', [ $this, 'run' ] );
+                    }
                 }
             }
         }
