@@ -34,6 +34,12 @@ class Stamp
      */
     public function __construct()
     {
+        $referrer_without_protocol = null;
+        $posted_site = null;
+        if( array_key_exists( 'HTTP_REFERER', $_SERVER ) )
+            $referrer_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'HTTP_REFERER' ] );
+        if( array_key_exists( 'REQUEST_URI', $_SERVER ) && array_key_exists( 'HTTP_HOST', $_SERVER ) )
+            $posted_site = $_SERVER['HTTP_HOST'] . preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'REQUEST_URI' ] );
         //Check whether the IP is whitelisted
         $ip_whitelisted = false;
         $client_ip = $this->get_client_ip();
@@ -46,130 +52,122 @@ class Stamp
 
         //Check whether the site is whitelisted
         $site_whitelisted = false;
-        $referrer_without_protocol = null;
-        if( array_key_exists( 'HTTP_REFERER', $_SERVER ) )
-            $referrer_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'HTTP_REFERER' ] );
-        $posted_site = $referrer_without_protocol;
         $lines = preg_split('/\n|\r/', get_option( Option::POW_SITE_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
         if ( count( $lines ) > 0 ){
             foreach ($lines as $line) {
-                $posted_site == trim ( $line ) ? $site_whitelisted = true : null;
+                if ( strpos( $posted_site, trim ( $line ) ) === 0 ){
+                    $site_whitelisted = true;
+                }
+            }
+            if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) ){
+                $site_whitelisted = true;
             }
         }
 
         //Check whether a rest route is used and whether it shall be processed
         $is_restroute = false;
-        
         if( ! get_option( Option::POW_APPLY_REST ) ){
             $current_domain = $_SERVER['HTTP_HOST'] . '/?rest_route=';
             $domain_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $current_domain );
             if ( strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ){
-                error_log('is rest route');
                 $is_restroute = true;
             }
         }
 
-        //If the client-IP is whitelisted, stop the further processing
-        if( ! $ip_whitelisted && ! $site_whitelisted && ! $is_restroute ) {
-            add_action( 'init', [ $this, 'run' ] );
+        $logged_out = array_key_exists( 'loggedout', $_REQUEST ) ? $_REQUEST[ 'loggedout' ] : false;
+        $interim_login = array_key_exists( 'interim-login', $_REQUEST ) ? $_REQUEST[ 'interim-login' ] : false;
+        //If the client, the site, the rest-route, or the action is whitelisted, stop the further processing
+        if( ! $ip_whitelisted && ! $site_whitelisted && ! $is_restroute && ( strpos( $referrer_without_protocol, '/wp-admin/' ) === false || $logged_out || $interim_login ) ) {
+            $ajax = defined('DOING_AJAX') && DOING_AJAX;
+            $action = isset( $_REQUEST[ 'action' ] ) ? sanitize_text_field( $_REQUEST[ 'action' ] ) : '';
+            if( ! $action ){
+                if ( !empty( $_REQUEST ) ) {
+                    reset( $_REQUEST );
+                    $action = key( $_REQUEST ) . '_' . current( $_REQUEST );
+                }
+            }
+            //Ajax-calls get a different treatment
+            if( $ajax ){
+                //Post-requests from the plugin
+                if( ! in_array( $action, [ 'get_stamp', 'check_stamp' ] ) ){
+                    // If explicit mode, only explicitly listed actions shall be allowed that are listed obn the actions-whitelist
+                    if( get_option( Option::POW_EXPLICIT_MODE ) ){
+                        $lines = preg_split('/\n|\r/', get_option( Option::POW_EXPLICIT_ACTION ), -1, PREG_SPLIT_NO_EMPTY);
+                        if ( count( $lines ) > 0 ){
+                            foreach ($lines as $line) {
+                                if( $action == trim ( $line ) //explicitly listed ajax-action
+                                    || isset( $_REQUEST[ $action ] ) //explicitly listed post-attribute
+                                ){
+                                    add_action( 'init', [ $this, 'run' ] );
+                                    return $this->check_submit( null, $_POST, null, 'ajax-call', $action, $ajax );
+                                    break;
+                                }
+                            }
+                        }
+                    // If default mode, all actions will be allowed if they are not listed on the exclusion-list
+                    }else{
+                        $excluded = false;
+                        $lines = preg_split('/\n|\r/', get_option( Option::POW_ACTION_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
+                        if ( count( $lines ) > 0 ){
+                            foreach ($lines as $line) {
+                                if( $action == trim ( $line ) ){
+                                    $excluded = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if( ! $excluded && ! in_array( $action, [ 'forminator_get_nonce', 'tcb_editor_ajax', 'tve_dash_front_ajax', 'tie_save_image_content', 'tie_save_image_file' ] ) ){
+                            add_action( 'init', [ $this, 'run' ] );
+                            return $this->check_submit( null, $_POST, null, 'ajax-call', $action, $ajax );
+                        }
+                    }
+                }else{
+                    add_action( 'init', [ $this, 'run' ] );
+                }
+            }else{
+                //Do not apply if login shall not be blocked
+                if( ! ( ! get_option( Option::POW_BLOCK_LOGIN ) && isset( $_REQUEST[ 'wp-submit' ] ) ) ){
+                    add_action( 'init', [ $this, 'run' ] );
+                }
+            }
         }
     }
 
     /** When the plugin is run
      */
-    public function run()
+    public function run( $form_builder = null )
     {
         if( ( ! get_option( Option::POW_LOGGED_IN ) 
                 && ! is_user_logged_in()
             )
             || get_option( Option::POW_LOGGED_IN ) 
         ){
-            add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
-            if( get_option( Option::POW_BLOCK_LOGIN ) ){
-                add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
-                add_action( 'wp_signon', [ $this, 'pre_process_submission'], 1, 1 );
-                add_action( 'wp_authenticate_user', [ $this, 'pre_process_submission'], 1, 1 );
-                add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
-                add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
-            }
-            add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
-            add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
-            add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
-            //WP Forms
-            add_action( 'wpforms_process', [ $this, 'pre_process_submission_wp_forms' ], 10, 3 );
-            //Forminator
-            if( get_option( Option::POW_FLAG_SPAM ) ){
-                $extra_parameter = 'value';
-                add_filter( 'forminator_prepared_data', function ( $prepared_data, $module_object ) use ( $extra_parameter ) {
-                    return $this->pre_process_forminator( $prepared_data, $module_object, null, $extra_parameter );
-                }, 10, 3 );
-            }else{
-                $extra_parameter = 'error';
-                add_filter( 'forminator_custom_form_submit_errors', function ( $entry, $form_id, $field_data_array ) use ( $extra_parameter ) {
-                    return $this->pre_process_forminator( $entry, $form_id, $field_data_array, $extra_parameter );
-                }, 10, 3 );
-            }
-            //Thrive
-            add_filter( 'tcb_before_api_subscribe_data', [ $this, 'pre_process_thrive'], 1, 1 );
-            //Elementor
-            if( defined( 'ELEMENTOR_PATH' ) ){
-                add_action( 'elementor_pro/forms/validation', [$this, 'pre_process_elementor'], 10, 2 );
-            }
-
             add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call' ] );
             add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp' ] );
             add_action( 'wp_ajax_get_stamp', [ $this, 'get_stamp_call' ] );
             add_action( 'wp_ajax_check_stamp', [ $this, 'check_stamp'] );
-        }
-    }
-
-    /** If a post from WP Forms comes in 
-    */    
-    public function pre_process_submission_wp_forms( $fields, $entry, $form_data ){
-        // get fields using method in Form_Record class
-        $wp_fields = [];
-        foreach ( $entry[ 'fields' ] as $key => $value ) {
-            if( gettype( $value ) == 'array' ){
-                foreach ( $value as $id => $field ) {
-                    $id_final = $id;
-                    if ( gettype( $id ) == 'integer' )
-                        $id_final = $form_data[ 'fields' ][ $key ][ 'label' ] . ' ' . $id + 1;
-                    $wp_fields[ $id_final ] = $field;
+            $ajax = defined('DOING_AJAX') && DOING_AJAX;
+            if( ! $ajax ){
+                add_action( 'wp_head', [ $this, 'add_script_to_header' ], 10 );
+                if( get_option( Option::POW_BLOCK_LOGIN ) ){
+                    add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
                 }
-            }else{
-                $id = $form_data[ 'fields' ][ $key ][ 'label' ];
-                $wp_fields[ $id ] = $value;
+                if( /*( isset( $_POST ) && ! empty( $_POST ) )*/ $_SERVER['REQUEST_METHOD'] == 'POST' ){
+                    return $this->check_submit( null, $_POST, null, 'ordinary submission' );
+                }
             }
         }
-        return $this->pre_process_submission( null, $wp_fields, $form_data, 'wp forms' );
-    }
-
-    /** If a post from Forminator comes in 
-    */    
-    public function pre_process_forminator( $submit_errors, $form_id, $field_data_array, $callBy ){
-        //error_log( json_encode( $submit_errors ) );
-
-        $fields = [];
-        $wp = $submit_errors;
-        if ( $callBy == 'error' ){
-            foreach ( $field_data_array as $id => $field ) {
-                $fields[ $field['name'] ] = $field['value'];
-            }
-        }else{
-            $wp = $submit_errors;
-        }
-        return $this->pre_process_submission( $wp , $fields, $form_id, 'forminator' );
     }
 
     /** If a post from thrive architect comes in 
     */
-    public function pre_process_thrive( $wp ){
+    /*public function pre_process_thrive( $wp ){
         return $this->pre_process_submission( $wp, null, null, 'thrive' );
-    }
+    }*/
 
     /** If a post from elementor comes in 
     */
-    public function pre_process_elementor( $record, $ajax_handler ){
+    /*public function pre_process_elementor( $record, $ajax_handler ){
         // get fields using method in Form_Record class
         //$fields = new \StdClass();
         $fields = [];
@@ -179,30 +177,7 @@ class Stamp
             $fields[ $id ] = $field['value'];
         }
         $this->pre_process_submission( null, $fields, $ajax_handler, 'elementor' );
-    }
-    
-    /** Pre-Process-variables */
-    public function pre_process_submission( $wp = null, $record = null, $ajax_handler = null, $form_builder = null){
-        if( ! is_admin() || $form_builder ){
-            $fields = $_POST;
-            if( $record ) $fields = $record;
-            // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
-            if( $fields 
-                && ! ( count( $fields ) == 1
-                        && ( isset( $fields[ 'time' ] )  // Wordpress during loading a page
-                            || isset( $fields[ 'course_id' ] ) // Thrive apprentice during loading a course
-                            || isset( $fields[ 'comment_data' ] ) // Thrive apprentice during loading comments
-                        )
-                    )
-            ){
-                return $this->check_submit( $wp, $fields, $ajax_handler, $form_builder );
-            }else{
-                return $wp;
-            }
-        }else{
-            return $wp;
-        }
-    }
+    }*/
 
     /** Adding a script to the header of each page. 
      * It is not enqeued as within the script domain related variables 
@@ -511,7 +486,7 @@ class Stamp
     /** Check whether a valid stamp and nonce are given
      * 
      */
-    public function check_submit( $wp = null, $gdpr_fields = null, $ajax_handler = null, $form_builder = null ){
+    public function check_submit( $wp = null, $gdpr_fields = null, $ajax_handler = null, $form_builder = null, $action = null, $ajax = null ){
         $this->plugin_spam = false;
 
         // Process the spam check
@@ -531,34 +506,45 @@ class Stamp
             if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
                 || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
             ){
-                $this->save_message( $gdpr_fields );
+                $this->save_message( $gdpr_fields, $action, $ajax );
                 $this->print_debug_information( "Message saved" );
             }
 
             // If message shall be flagged and message is spam
             if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
-                // Line by line for suffixes
+                // Line by line for prefixes
                 $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
                 if ( count( $lines ) > 0 ){
+                    function &accessObjectOrArray(&$object, $path) {
+                        $pathSegments = explode('->', $path);
+                        $currentObject = &$object;
+                        foreach ($pathSegments as $segment) {
+                            // If the segment is a numeric key, convert it to an integer
+                            $segment = is_numeric($segment) ? (int) $segment : $segment;
+                    
+                            if (is_array($currentObject) && array_key_exists($segment, $currentObject)) {
+                                // If the segment is a valid key in the array, move to the next level
+                                $currentObject = &$currentObject[$segment];
+                            } elseif (is_object($currentObject) && property_exists($currentObject, $segment)) {
+                                // If the segment is a valid property in the object, move to the next level
+                                $currentObject = &$currentObject->$segment;
+                            } else {
+                                return null;
+                            }
+                        }
+                        // Modify the value by adding the prefix
+                        return $currentObject;
+                    }
                     foreach ($lines as $line) {
-                        // Add the suffix to the respective posted technical field in order to flag this message as spam
+                        // Add the prefix to the respective posted technical field in order to flag this message as spam
                         $args =  explode(":", $line);
                         if ( count( $args ) == 2 ){
-                            if ( isset( $gdpr_fields[ $args[ 0 ] ] ) ){
-                                $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
-                                $suffix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
-                                $gdpr_fields[ $field ] = $suffix . filter_var( $gdpr_fields[ $field ], FILTER_SANITIZE_STRING );
-                                if( $form_builder == 'wp forms' ){
-                                    $form_fields = wpforms()->process->fields;
-                                    foreach ( $form_fields as $key => $form_field ) {
-                                        if( $form_field['name'] ==  $field ){
-                                            wpforms()->process->fields[ $key ][ 'value' ] = $suffix . wpforms()->process->fields[ $key ][ 'value' ];
-                                        }
-                                    }
-                                }
-                                if( $form_builder == 'forminator' ){
-                                    $wp[ $field ] = $suffix . $wp[ $field ];
-                                }
+                            $field_link = &accessObjectOrArray( $gdpr_fields, html_entity_decode( $args[ 0 ] ) );
+                            $post_link = &accessObjectOrArray( $_POST, html_entity_decode( $args[ 0 ] ) );
+                            if ( isset( $field_link ) ){
+                                $prefix = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                                $post_link = $prefix . $post_link;
+                                $field_link = $prefix . $field_link;
                             }
                         }
                     }
@@ -574,6 +560,7 @@ class Stamp
                             
                             $field = filter_var( $args[ 0 ], FILTER_SANITIZE_STRING );
                             $value = filter_var( $args[ 1 ], FILTER_SANITIZE_STRING );
+                            $_POST[ $field ] = $value;
                             $gdpr_fields[ $field ] = $value;
                         }
                     }
@@ -586,7 +573,7 @@ class Stamp
                 && get_option( Option::POW_FLAG_SAVE ) 
                 && $this->plugin_spam
             ){
-                $this->save_message( $gdpr_fields );
+                $this->save_message( $gdpr_fields, $action, $ajax );
                 $this->print_debug_information( "Message saved" );
             }
         }
@@ -603,32 +590,83 @@ class Stamp
 
         // If spam shall be blocked and message is spam
         if ( get_option( Option::POW_BLOCK ) && $this->plugin_spam ){
-            if($form_builder != 'wp forms'){
-                // Try to return to request page and indicate spam
-                $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
-                if( $wp ){
-                    echo( $error_message );
-                } 
-                $this->print_debug_information( "Spam blocked" );
-            }
+            $error_message = __( 'Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms' );
             // block spam
-            if ($form_builder == 'forminator'){
-                $wp[]['submit'] = $error_message;
-                return $wp;
-            }else if( $form_builder == 'wp forms' ){
-                wpforms()->process->errors[ $ajax_handler['id'] ]['header'] = esc_html__('Your message has been classified as spam! If you are a human, we are very sorry. Please give us notice via email.', 'gdpr-compliant-recaptcha-for-all-forms');
-            }else{
-                if( $wp ){
-                    echo( $error_message );
-                }else{
-                    $ajax_handler->add_error( 'field_id', '<div class="dummy-error" style="display:none">error message</div>' );
-                    $ajax_handler->add_error_message( $error_message );
-                    $ajax_handler->is_success = false;
+            if ( $action && $action == 'forminator_submit_form_custom-forms' ){
+                $response = array(
+                    'success' => false,
+                    'data' => array(
+                        'message' => $error_message,
+                        'success' => false,
+                        'notice' => 'error',
+                    ),
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response, JSON_PRETTY_PRINT ) );
+                exit;
+            }else if( $action && $action == 'tve_api_form_submit' ){
+                $response = array(
+                    'error' => $error_message,
+                    'field' => 'captcha',
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response, JSON_PRETTY_PRINT ) );
+                exit;
+            }else if( $action && $action == 'wpforms_submit' ){
+                $response = array(
+                    'success' => false,
+                    'data' => array(
+                        'errors' => array(
+                            'general' => array(
+                                'header' => '<div class="wpforms-error-container" role="alert">' .
+                                            '<span class="wpforms-hidden" aria-hidden="false">Formular-Fehlermeldung</span>' .
+                                            '<p>' .
+                                            $error_message .
+                                            '</p>' .
+                                            '</div>'
+                            )
+                        )
+                    )
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response, JSON_PRETTY_PRINT ) );
+                exit;
+            }else if( isset( $_REQUEST[ '_wpcf7' ] ) ){ //contact form 7
+                $response = array(
+                    'status' => 'spam',
+                    'message' => $error_message
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response ) );
+                exit;
+            }else if( isset( $_REQUEST[ 'sib_form_action' ] ) ){ //brevo forms
+                if( $_REQUEST[ 'sib_form_action' ] == 'subscribe_form_submit' ){
+                    $response = array(
+                        'status' => 'gcaptchaFail',
+                        'msg' => $error_message
+                    );
+                    header('Content-Type: application/json');
+                    echo( json_encode( $response ) );
+                    exit;
                 }
+            }else if( $ajax ){ //unknown editor but is ajax
+                $response = array(
+                    'error' => $error_message,
+                    'status' => 'spam',
+                    'success' => false,
+                    'msg' => $error_message,
+                    'message' => $error_message,
+                    'success' => false,
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response ) );
+                exit;
+            }else{
+                echo $error_message;
                 exit;
             }
         }
-        
+
         // Let wordpress do further processing
         return $wp;
 
@@ -637,8 +675,8 @@ class Stamp
     /** Save a message
      * 
      */
-    public function save_message( $fields ){
-        //Check for CooCommerce shopping carts and whether they shall be saved
+    public function save_message( $fields, $action, $ajax ){
+        //Check for WooCommerce shopping carts and whether they shall be saved
         if ( get_option( Option::POW_SAVE_CART )
             || ! isset( $fields[ 'add-to-cart' ] ) 
         ) {
@@ -662,7 +700,7 @@ class Stamp
             }
 
             //Set the customizable title for the message headers on the message page
-            $customTitles;
+            $customTitles = null;
             $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
             if ( count( $lines ) > 0 ){
                 foreach ( $lines as $line ) {
@@ -674,7 +712,7 @@ class Stamp
             $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
             $data = array(
                             'rgm_type' => $message_type,
-                            'rgm_date' => current_time( 'mysql', 1 )
+                            'rgm_date' => current_time( 'mysql' )
                         );
             $format = array( '%d','%s' );
             $wpdb->insert( $table, $data, $format );
@@ -690,30 +728,78 @@ class Stamp
             $values = [];
             $title='';
             $first = true;
-            //$fields[ 'visitor_ip' ] = $this->get_client_ip();
             // Remove the protocol (http:// or https://) from the referring URL
-            $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
+            $referrer_without_protocol = null;
+            $posted_site = null;
+            if( array_key_exists( 'HTTP_REFERER', $_SERVER ) )
+                $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
+            if( array_key_exists( 'REQUEST_URI', $_SERVER ) && array_key_exists( 'HTTP_HOST', $_SERVER ) )
+                $posted_site = $_SERVER['HTTP_HOST'] . preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'REQUEST_URI' ] );
             $fields[ 'from_site' ] = $referrer_without_protocol;
+            $fields[ 'post_on_site' ] = $posted_site;
+            $fields[ 'is_ajax' ] = $ajax ? __( 'true', 'gdpr-compliant-recaptcha-for-all-forms' ) : __( 'false', 'gdpr-compliant-recaptcha-for-all-forms' );
+            if( $action ){
+                $fields[ 'action' ] = $action;
+            }
+
+            function generate_paths( $my_id , $data, $current_path = '', $query = '', $first, $customTitles , $title ) {
+                $values = [];
+            
+                foreach ($data as $key => $value) {
+                    $path = $current_path . ($current_path ? "->" : "") . $key;
+            
+                    if ( is_array( $value ) || is_object( $value ) ) {
+                        // Recurse into nested arrays/objects
+                        $nested_values = generate_paths( $my_id, $value, $path, $query, $first, $customTitles, $title );
+                        // Merge the nested values with the current values array
+                        $values = array_merge( $values, $nested_values[ 0 ] );
+                        $query = $nested_values[ 1 ];
+                        $title = $nested_values[ 2 ];
+                        $first = $nested_values[ 3 ];
+                    } else {
+                        if( $first ){
+                            $first = false;
+                        }else{
+                            $query.=",";
+                        }
+                        $query.= "(%d, %s, %s)";
+                        if ( isset( $customTitles[ htmlentities( $path ) ] ) ){
+                            $title .= $value.' | ';
+                        }
+                        // Add the path and the corresponding value to the values array alternately
+                        $values[] = $my_id;
+                        $values[] = $path;
+                        $values[] = $value;
+                    }
+                }
+            
+                return [ $values, $query, $title, $first ];
+            }
 
             foreach ( $fields as $key => $value ) {
                 if( in_array( $key, $forbiddenFields ) ){
                     continue;
                 }
-                
-                if( $first ){
-                    $first = false;
+                if ( is_array( $value ) || is_object( $value ) ) {
+                    $nested_values = generate_paths( $my_id, $value, $key, $query, $first, $customTitles, $title );
+                    $values = array_merge( $values, $nested_values[ 0 ] );
+                    $query = $nested_values[ 1 ];
+                    $title = $nested_values[ 2 ];
+                    $first = $nested_values[ 3 ];
                 }else{
-                    $query.=",";
+                    $values[] = $my_id;
+                    $values[] = $key;
+                    $values[] = $value;
+                    if ( isset( $customTitles[ $key ] ) ){
+                        $title .= $value.' | ';
+                    }
+                    if( $first ){
+                        $first = false;
+                    }else{
+                        $query.=",";
+                    }
+                    $query.= "(%d, %s, %s)";
                 }
-                $query.= "(%d, %s, %s)";
-
-                if ( isset( $customTitles[ $key ] ) ){
-                    $title .= $value.' | ';
-                }
-
-                $values[]=$my_id;
-                $values[]=$key;
-                $values[]=$value;
             }
 
             if( $title !== '' ){

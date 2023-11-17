@@ -102,6 +102,15 @@ class Option
 
     /** @var bool */
     const POW_SAVE_CART = self::PREFIX . 'pow_save_cart';
+    
+    /** @var bool */
+    const POW_EXPLICIT_MODE = self::PREFIX . 'pow_explicit_mode';
+
+    /** @var string */
+    const POW_EXPLICIT_ACTION = self::PREFIX . 'pow_explicit_action';
+
+    /** @var bool */
+    const POW_ACTION_WHITELIST = self::PREFIX . 'pow_action_whitelist';
 
     /** @var string */
     const HASH = self::PREFIX . 'hash';

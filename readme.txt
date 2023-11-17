@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.3.1
-Stable tag: 2.5.2
+Stable tag: 3.0
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -108,53 +108,17 @@ When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn'
 * Use standard WordPress plugins page for deactivation and deletion of the plugin
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
-== For developers (Integration of the spam check) ==
-/**
- * Get the instance of the plugin
- */
-$plugin_instance = \VENDOR\RECAPTCHA_GDPR_COMPLIANT\Stamp::getInstance();
-
-/**
- * The fields (just for simulation) 
- * of the submitted form
- */
-$fields = [
-    'field1'  => 'value1',
-    'field2'  => 'value2',
-    'field3'  => 'value3',
-];
-
-/**
- * The method to get the information, 
- * whether the current submission is spam or not
- * and holding the corresponding fields from flagging 
- * spam
- */
-$filteredValue = $plugin_instance->spam_check( $fields );
-
-/**
- * True if spam is identified
- */
-$isSpam = $filteredValue[ 'isSpam' ];
-
-/**
- * True if spam shall be blocked. Alternatively, the 
- * spam is just flagged with a suffix, or a new field.
- * This is, for instance, if spam shall be filtered 
- * i.e., in a local mail program.
- */
-$blockSpam = $filteredValue[ 'blockSpam' ];
-
-/**
- * If spam is just flagged, the fields corresponding 
- * from that flagging can be taken from here. There are 
- * two possibilities to flag spam: 
- * (1) A suffix can be added to a certain field. 
- * (2) A new field can be added containing a certain value.
- */
-$newFields = $filteredValue[ 'fields' ];
-
 == Changelog ==
+= 3.0 =
+* Beware: If you update an existing release, test it. Some properties may be adjusted as the processing of post-requests has changed fundamentally and is alot more restrictive now. Absolutely every post-request will be considered from now on.
+* If you are using wpforms and just flag spam, you have to change the flagging rules. Please see the respective hints for the option "Fieldname:prefix to flag spam"
+* Whitelisting for ajax-requests added (called "actions" in the plugins properties-menü)  + actions are saved with messages, such that they can be copied for whitelisting
+* Explicit mode added: If this mode is activated the spam protection is only applied on explicitly listed ajax-actions. The processing of ordenary post-requests is not affected from that option
+* Many performance improvements
+* The plugin now directly catches all post-requests in the earliest phase of Wordpress processing and exits the processing as soon as spam is identified. Therefore the server-capacity for spam-submissions is reduced by the plugin to the lowest possible minimum.
+* Timestamp for message entries corrected
+* Problems with application on interim-login fixed
+* Bug with Site-Whitelisting fixed
 = 2.5.2 =
 * Deprecated usage of dynamic options replaced
 * Deprecated Filter_Sanitize_String replaced
@@ -217,5 +181,5 @@ Erroneous behaviour of the inbox with renamed Wordpress-table-prefixes fixed
 Empty JavaScript file deleted and not loaded anymore, to avoid loading the file uneccesary in the admin menu
 = 1.1.0 =
 Settings menu beautified
-= 1.0.0 =
+= 1.0 =
 New: GDPR-compliant ReCaptcha for all forms has been released!
