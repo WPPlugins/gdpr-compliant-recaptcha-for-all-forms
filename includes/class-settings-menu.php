@@ -214,6 +214,42 @@ class Settings_Menu
                 __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '🛒'
             ),
+            Option::POW_CRON_DELETE_INBOX => new Option(
+                __( 'Automatic Message Deletion Interval', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::INT,
+                0,
+                __( trim( "
+                    Number of days after which messages from the inbox should be automatically deleted.
+                    <br>
+                    <br>Note: To disable this option, set the number to 0 or leave the field empty.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ),
+                __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🗑️✉️'
+            ),
+            Option::POW_CRON_DELETE_SPAM => new Option(
+                __( 'Automatic Spam Deletion Interval', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::INT,
+                0,
+                __( trim( "
+                    Number of days after which messages from the spam inbox should be automatically deleted.
+                    <br>
+                    <br>Note: To disable this option, set the number to 0 or leave the field empty.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ),
+                __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🗑️📩'
+            ),
+            Option::POW_CRON_DELETE_TRASH => new Option(
+                __( 'Automatic Trash Deletion Interval', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::INT,
+                0,
+                __( trim( "
+                    Number of days after which messages from the trash inbox should be automatically deleted.
+                    <br>
+                    <br>Note: To disable this option, set the number to 0 or leave the field empty.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ),
+                __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🗑️📨'
+            ),
             Option::POW_LOGGED_IN => new Option(
                 __( 'Apply when logged in', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 Option::BOOL,
@@ -224,6 +260,19 @@ class Settings_Menu
                     just uncheck this option." ), 'gdpr-compliant-recaptcha-for-all-forms' ),
                     __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '🔐'
+            ),
+            Option::POW_EXCLUDE_ROLES => new Option(
+                __( 'Whitelist user roles', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::RoleDropDown,
+                [],
+                __( trim( "
+                        If the option <strong>🔐 Apply when logged in</strong> is activated, specific user roles ( for WordPress and WooCommerce) can be excluded from spam protection. Usually it may be usefull to exclude the administrator, in order to avoid possible and unwanted side-effects during the site-administration.
+                        <br>
+                        <br>
+                        Just hold the Ctrl key (⌘ key for macOS) pressed when clicking to select multiple roles, or to deselect selected options.
+                    " ), 'gdpr-compliant-recaptcha-for-all-forms' ),
+                    __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🚷'
             ),
             Option::POW_BLOCK_LOGIN => new Option(
                 __( 'Apply for WordPress-Login', 'gdpr-compliant-recaptcha-for-all-forms' ),
@@ -404,10 +453,18 @@ class Settings_Menu
         foreach ( $this->options as $id => $option ) {
 
             $type = $option->getType();
-            $filter = $this->get_option_filter( $type );
-            $filtered_value = filter_var( get_option( $id ), $filter );
+            if( $type == Option::RoleDropDown ){
+                // Retrieve the raw option value as an array
+                $raw_option_value = get_option( $id, array() );
+                // Filter the array values as strings
+                $filtered_value = array_map( 'filter_var', $raw_option_value, array_fill( 0, count( $raw_option_value ), FILTER_SANITIZE_STRING ) );
+                $option->setValue( $filtered_value );
+            } else {
+                $filter = $this->get_option_filter( $type );
+                $filtered_value = filter_var( get_option( $id ), $filter );
+                $option->setValue( $type === Option::INT || $type === Option::BOOL ? intval( $filtered_value ) : strval( $filtered_value ) );
+            }
 
-            $option->setValue( $type === Option::INT || $type === Option::BOOL ? intval( $filtered_value ) : strval( $filtered_value ) );
         }
 
         $this->display_options();
@@ -572,6 +629,25 @@ class Settings_Menu
             ?>
                 <input type="checkbox" name="<?php esc_attr_e( $key ); ?>" id="<?php esc_attr_e( $key ); ?>" <?php esc_attr_e( $val ); ?>/>
             <?php
+        } else if ( $type === Option::RoleDropDown){
+            // Get the saved value from the WordPress options
+            $selected_roles = $val;
+            $all_roles = get_editable_roles();
+            
+            ?>
+            <select name="<?php esc_attr_e( $key ); ?>[]" multiple="multiple">
+                <?php
+                foreach ( $all_roles as $role_key => $role ) {
+                    $selected = in_array( $role_key, $selected_roles ) ? 'selected' : '';
+                    ?>
+                    <option value="<?php esc_attr_e( $role_key ); ?>" <?php esc_attr_e( $selected ); ?>>
+                        <?php esc_html_e( $role[ 'name' ] ); ?>
+                    </option>
+                    <?php
+                }
+                ?>
+            </select>
+            <?php
         }
         ?>
             </td>
@@ -595,15 +671,27 @@ class Settings_Menu
         // If update and current user is allowed to manage options
         if ( $postAction === self::UPDATE && current_user_can( 'manage_options' ) ) {
             $hash = null;
-
+    
             foreach ( $this->options as $key => $option ) {
-                $postValue = filter_input( INPUT_POST, $key, $this->get_option_filter( $option->getType() ) );
-                if ( $postValue ) {
-                update_option( $key, $postValue );
-                    
-                if ( substr( $key, -strlen( '_key' ) ) === '_key' ) {
-                    $hash .= $postValue;
+                // Check if the input is an array or a single value
+                $isArray = $option->getType() == Option::RoleDropDown;
+    
+                if ( $isArray ) {
+                    // For arrays, filter as strings
+                    $postValue = filter_input( INPUT_POST, $key, FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
+                    $postValue ? array_map( 'sanitize_text_field', $postValue ) : [];
+                } else {
+                    // For single values, apply the specified filter
+                    $postValue = filter_input( INPUT_POST, $key, $this->get_option_filter( $option->getType() ) );
                 }
+                if ( $postValue !== null && ( $isArray || $postValue !== false ) ) {
+                    update_option( $key, $postValue );
+    
+                    if ( $isArray ) {
+                        $hash .= implode( '', $postValue );
+                    } elseif ( substr( $key, -strlen( '_key' ) ) === '_key' ) {
+                        $hash .= $postValue;
+                    }
                 } else {
                     delete_option( $key );
                 }
@@ -612,7 +700,7 @@ class Settings_Menu
             add_settings_error(
                 Option::PREFIX . 'options',
                 'my-plugin-success',
-                __('Success! Your settings have been saved.', 'gdpr-compliant-recaptcha-for-all-forms'),
+                __( 'Success! Your settings have been saved.', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 'updated'
             );
         }

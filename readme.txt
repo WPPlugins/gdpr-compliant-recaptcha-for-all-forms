@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.3.1
-Stable tag: 3.0
+Stable tag: 3.0.1
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -60,6 +60,12 @@ It has a lot of options on the one hand and comes with a well balanced default c
 * bbPress Create Topic & Reply Forms
 * Ultimate Member Forms
 * wpDiscuz Custom Comments Form
+* Easy Digital Downloads Forms
+* Paid Memberships Pro Forms
+* MemberPress Forms
+* WP-Members Forms
+* WP User Frontend Forms
+* CheckoutWC & Flux Checkout
 
 == Thank you! ==
 I hope you enjoy using the plugin! If you are happy with it, I would be glad to get your review and probably a coffee too.
@@ -75,28 +81,32 @@ This may happen if the Javascript of your page doesn't work properly. Therefore 
 2. JavaScript is crashing because of incompatibility of the plugin with another plugin. If you recognize that, I would be happy if you report it to me. Usually I'll fix it within the same day.
 3. Javascript is crashing even without this plugin. Even without this plugin, you should always ensure that JavaScript is working correctly on all of your pages.
 4. In the most browsers you can identify Javascript errors by pressing F12 on your page and navgigating to console. Here you can see what happens on your page.
-= Parsing error =
-Appears in Elementor, if your submission was identified as spam. Look at question "The plugin recognizes submissions incorrectly as spam" for further information.
+= Parsing error in Elementor =
+Appears in Elementor, if your submission was identified as spam. This is not really an error, as it is the message that a spam bot would get when it submits a form.
 = Neither messages, nore spam is shown in the inbox =
-First of all: Whereas the blocking, should work for every form and login on the one hand, on the other hand there may exist several reasons why the inbox and the flagging of spam doesn't work.
-The spam-check and the respective blocking of spam happens independently of all your plugins and technical settings for every POST-request.
-To flag and to save submissions correctly in your inbox requires your form to use Wordpress-standards. Many form-builders define an own standard and therefore manipulate post-variables.
-Therefore the initially posted parameters either do not achieve the processing of the plugin, or they achieve it in an unknown form that is not treated correctly.
-If you recognize this behaviour, I would be glad if you gave me a notice in the support forum and usually I would ad specific support for your form-builder.
+First of all: Check whether the option **🔐 Apply when logged in** is checked. If you are logged in and the option is not checked, the plugin will not be applied. The same holds if you whitelisted the role that is currently logged in with the option **🚷 Whitelist user roles**. Check all other whitelisting options as well.
+If none of these: Whereas the blocking, should work for every form and login on the one hand, on the other hand there may exist several reasons why the inbox and the flagging of spam doesn't work.
+If you still recognize this behaviour, I would be glad if you gave me a notice in the support forum and usually I would ad specific support for your form-builder.
 = Problems with WooCommerce/ Jetpack activation =
 If you face problems with the activation of Jetpack this may occur during the handshake-procedure of jetpack. This procedure acts like a bot, when it passes a passphrase from a certain IP adress to an automatically generated form on your site. 
-In order to get this fixed, you need either to disable the option "Apply on REST-API", or to whitelist the respective form that is used to exchange the passphrase. 
+In order to get this fixed, you need either to disable the option **🖥️ Apply on REST-API**, or to whitelist the respective form that is used to exchange the passphrase. 
 Usually you need to process the following steps for whitelisting:
 1. Check the spam folder for the respective message that has been blocked
-2. Copy the site-adress "from_site" 
-3. Paste the site-adress into the option "Site-Whitelist" on the properties site 
+2. Copy the site-adress "from_site"
+3. Paste the site-adress into the option **📄 Site-Whitelist** on the properties site 
 4. Press save
 Usually you need to whitelist two different sites to connect jetpack:
 1. To connect the site: your-domnain-without-protocol/?rest_route=/jetpack/v4/verify_registration/
 2. To connect your user: your-domnain-without-protocol/?rest_route=/jetpack/v4/remote_authorize/
 = Problems with activation/ installation of other plugins =
 If you face problems with other plugins (i.e. during plugin installation/ activation) this may occur during handshake-procedures, or during maintenance of your plugin from the vendor. These procedures usually act like bots, as they pass a code or contents via certain automatically generated forms on your site.
-In order to get this fixed you can either disable the option "Apply on REST-API", or whitelist the IP address of your vendor, or you can whitelist the page which contains the maintenance form. In order to check whether such a problem occurs you can check the spam folder of this plugin. Here you find the site adress that you can use for whitelisting as "from_site" too
+In order to get this fixed you can either disable the option **🖥️ Apply on REST-API**, or whitelist the IP address of your vendor, or you can whitelist the page which contains the maintenance form. In order to check whether such a problem occurs you can check the spam folder of this plugin. Here you find the site adress that you can use for whitelisting as "from_site" too
+= Webhooks from Thrive automation don't work properly when the plugin is activated =
+You need to whitelist the respective webhooks ( those which the respective service is using to call your site) with the option **📄 Site-Whitelist**. Do not forget to cut the protocoll (i.e. "http" and "https").
+Note: As Thrive doesn't use the standard WordPress-REST-route, just deactivating the option **🖥️ Apply on REST-API** will not work.
+= Any Webhooks or API-calls do not work =
+You need to whitelist the respective webhooks ( those which the respective service is using to call your site) with the option **📄 Site-Whitelist**. Do not forget to cut the protocoll (i.e. "http" and "https").
+Alternatively you can deactivate the option **🖥️ Apply on REST-API** if your services is using the standard WordPress-REST route.
 = Problems with Borlabs Script Blocker =
 When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn't work properly, as it doesn't show any JavaScripts. Just deactivate this plugin for the scan and activate it again after the scan.
 = Can't get my problems fixed =
@@ -109,6 +119,10 @@ When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn'
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
 == Changelog ==
+= 3.0.1 =
+* New options to delete messages after a certain period of time automatically
+* New option to whitelist specific user roles from the processing when logged in
+* Adjusted error message for Elementor Forms Pro
 = 3.0 =
 * Beware: If you update an existing release, test it. Some properties may be adjusted as the processing of post-requests has changed fundamentally and is alot more restrictive now. Absolutely every post-request will be considered from now on.
 * If you are using wpforms and just flag spam, you have to change the flagging rules. Please see the respective hints for the option "Fieldname:prefix to flag spam"

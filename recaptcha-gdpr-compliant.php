@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 3.0
+	 * Version: 3.0.1
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -81,6 +81,9 @@
 				define( 'GDPR_COMPLIANT_RECAPTCHA', plugin_basename( __FILE__ ) );
 			}
 			//add_action('plugins_loaded', [$this, 'localization']);
+			add_action('wp', [ $this, 'schedule_message_deletion' ]);
+			// Hook the function to the scheduled event with parameters
+			add_action('delete_old_messages_event', [ $this, 'delete_old_messages' ], 10);
 		}
 
 		function localization() {
@@ -94,6 +97,56 @@
 
 			if ( $pagenow === 'plugins.php' ) {
 				wp_enqueue_script('wp-deactivation-message', plugins_url('/scripts/recaptcha-gdpr-pro-state.js', __FILE__ ), [], '1.0.0', true );
+			}
+		}
+
+		// Function to delete old messages based on days to keep and rgm_type
+		public function delete_old_messages() {
+			global $wpdb;
+			$days_to_keep[ 0 ] = 0;
+			$days_to_keep[ 1 ] = get_option( Option::POW_CRON_DELETE_INBOX );
+			$days_to_keep[ 2 ] = get_option( Option::POW_CRON_DELETE_SPAM );
+			$days_to_keep[ 3 ] = get_option( Option::POW_CRON_DELETE_TRASH );
+			
+			foreach( $days_to_keep as $key => $value ){
+				if( $value ){
+					global $wpdb;
+					$rgm_type = $key;
+					$days = $days_to_keep[ $key ];
+					// Calculate the date threshold (older than X days)
+					$threshold_date = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+
+					// Define the table names
+					$message_table = $wpdb->prefix . 'recaptcha_gdpr_message_rgm';
+					$details_table = $wpdb->prefix . 'recaptcha_gdpr_details_rgd';
+
+					// Get message IDs based on the WHERE condition
+					$message_ids = $wpdb->get_col($wpdb->prepare("
+						SELECT rgm_id FROM $message_table WHERE rgm_date < %s AND rgm_type = %d
+					", $threshold_date, $rgm_type));
+
+					if (!empty($message_ids)) {
+						// Convert message IDs array to a comma-separated string for the SQL query
+						$message_ids_str = implode(',', $message_ids);
+
+						// Delete related details from the details table
+						$wpdb->query($wpdb->prepare("
+							DELETE FROM $details_table WHERE rgm_id IN ($message_ids_str)
+						"));
+
+						// Delete old messages from the main message table
+						$wpdb->query($wpdb->prepare("
+							DELETE FROM $message_table WHERE rgm_id IN ($message_ids_str)
+						"));
+					}
+				}
+			}
+		}
+
+		// Schedule the function to check for messages that shall be deleted
+		function schedule_message_deletion() {
+			if ( !wp_next_scheduled( 'delete_old_messages_event' ) ) {
+				wp_schedule_event( time(), 'daily', 'delete_old_messages_event' );
 			}
 		}
 
@@ -160,7 +213,9 @@
 
 		/** Deactivation of the plugin */
 		public function deactivate(){
-			flush_rewrite_rules();
+			// Unschedule the event and remove the hooks
+			wp_clear_scheduled_hook( 'delete_old_messages_event' );
+			remove_action('delete_old_messages_event', [ $this, 'delete_old_messages' ], 10);
 		}
 
 		/** On activation go to settings menu*/

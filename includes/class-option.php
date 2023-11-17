@@ -25,6 +25,9 @@ class Option
     /** @var int */
     const TEXT = 4;
 
+    /** @var RoleDropDown */
+    const RoleDropDown = 5;
+
     /** @var string */
     const PAGE_QUERY = '?page=' . self::PREFIX . 'options';
 
@@ -42,6 +45,9 @@ class Option
 
     /** @var boolean */
     const POW_LOGGED_IN = self::PREFIX . 'pow_logged_in';
+
+    /** @var RoleDropDown */
+    const POW_EXCLUDE_ROLES = self::PREFIX . 'pow_exclude_roles';
 
     /** @var boolean */
     const POW_INSTALLED = self::PREFIX . 'pow_installed';
@@ -111,6 +117,15 @@ class Option
 
     /** @var bool */
     const POW_ACTION_WHITELIST = self::PREFIX . 'pow_action_whitelist';
+
+    /** @var int */
+    const POW_CRON_DELETE_INBOX = self::PREFIX . 'pow_cron_delete_inbox';
+
+    /** @var int */
+    const POW_CRON_DELETE_SPAM = self::PREFIX . 'pow_cron_delete_spam';
+
+    /** @var int */
+    const POW_CRON_DELETE_TRASH = self::PREFIX . 'pow_cron_delete_trash';
 
     /** @var string */
     const HASH = self::PREFIX . 'hash';

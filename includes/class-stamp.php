@@ -133,6 +133,24 @@ class Stamp
         }
     }
 
+    /** Check whether the current user has an excluded role */
+    private function user_has_excluded_role(){
+        // Helper function to check if the user has any of the selected roles
+        function current_user_can_any($roles, $type = 'wp') {
+            $current_user = wp_get_current_user();
+            foreach ($roles as $role) {
+                if ($type === 'wp' && $current_user->has_cap($role)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        $selected_roles = get_option( Option::POW_EXCLUDE_ROLES, array() );
+
+        return current_user_can_any( $selected_roles, 'wp' );
+    }
+
     /** When the plugin is run
      */
     public function run( $form_builder = null )
@@ -140,7 +158,10 @@ class Stamp
         if( ( ! get_option( Option::POW_LOGGED_IN ) 
                 && ! is_user_logged_in()
             )
-            || get_option( Option::POW_LOGGED_IN ) 
+            || 
+            ( get_option( Option::POW_LOGGED_IN ) 
+              && ! $this->user_has_excluded_role()
+            )
         ){
             add_action( 'wp_ajax_nopriv_get_stamp', [ $this, 'get_stamp_call' ] );
             add_action( 'wp_ajax_nopriv_check_stamp', [ $this, 'check_stamp' ] );
@@ -649,14 +670,33 @@ class Stamp
                     echo( json_encode( $response ) );
                     exit;
                 }
+            }else if( $action && $action == 'elementor_pro_forms_send_form' ){ //elementor forms pro
+                $response = array(
+                    'success' => false,
+                    'data' => array(
+                        'message'=> $error_message,
+                        'errors' => array(
+                            '' => '',
+                        ),
+                        'data' => array(),
+                    ),
+                );
+                header('Content-Type: application/json');
+                echo( json_encode( $response, JSON_PRETTY_PRINT ) );
+                exit;
             }else if( $ajax ){ //unknown editor but is ajax
                 $response = array(
-                    'error' => $error_message,
+                    'error'=> true,
                     'status' => 'spam',
                     'success' => false,
                     'msg' => $error_message,
                     'message' => $error_message,
-                    'success' => false,
+                    'is_success' => false,
+                    'error_message' => $error_message,
+                    'data' => array(
+                        'message' => $error_message,
+                        'error_message' => $error_message,
+                    )
                 );
                 header('Content-Type: application/json');
                 echo( json_encode( $response ) );
