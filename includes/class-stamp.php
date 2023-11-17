@@ -59,7 +59,9 @@ class Stamp
                     $site_whitelisted = true;
                 }
             }
-            if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) ){
+            if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
+                || strpos( $posted_site, 'dev.whistle-blower.net/wp-cron.php' ) 
+            ){
                 $site_whitelisted = true;
             }
         }
@@ -73,7 +75,7 @@ class Stamp
                 $is_restroute = true;
             }
         }
-
+        
         $logged_out = array_key_exists( 'loggedout', $_REQUEST ) ? $_REQUEST[ 'loggedout' ] : false;
         $interim_login = array_key_exists( 'interim-login', $_REQUEST ) ? $_REQUEST[ 'interim-login' ] : false;
         //If the client, the site, the rest-route, or the action is whitelisted, stop the further processing
@@ -116,7 +118,7 @@ class Stamp
                                 }
                             }
                         }
-                        if( ! $excluded && ! in_array( $action, [ 'forminator_get_nonce', 'tcb_editor_ajax', 'tve_dash_front_ajax', 'tie_save_image_content', 'tie_save_image_file' ] ) ){
+                        if( ! $excluded && ! in_array( $action, [ 'forminator_get_nonce', 'tcb_editor_ajax', 'tve_dash_front_ajax', 'tie_save_image_content', 'tie_save_image_file', 'wp_1_wc_privacy_cleanup', 'wordfence_testAjax' ] ) ){
                             add_action( 'init', [ $this, 'run' ] );
                             return $this->check_submit( null, $_POST, null, 'ajax-call', $action, $ajax );
                         }
@@ -522,14 +524,15 @@ class Stamp
             $this->plugin_spam = true;
         }
 
+        // If message shall be saved before flagging
+        if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
+            || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
+        ){
+            $this->save_message( $gdpr_fields, $action, $ajax );
+            $this->print_debug_information( "Message saved" );
+        }
+
         if( $gdpr_fields ){
-            // If message shall be saved before flagging
-            if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
-                || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
-            ){
-                $this->save_message( $gdpr_fields, $action, $ajax );
-                $this->print_debug_information( "Message saved" );
-            }
 
             // If message shall be flagged and message is spam
             if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
@@ -589,14 +592,15 @@ class Stamp
                 }
             }
 
-            // If message shall be saved after flagging
-            if( get_option( Option::POW_SAVE_SPAM ) 
-                && get_option( Option::POW_FLAG_SAVE ) 
-                && $this->plugin_spam
-            ){
-                $this->save_message( $gdpr_fields, $action, $ajax );
-                $this->print_debug_information( "Message saved" );
-            }
+        }
+
+        // If message shall be saved after flagging
+        if( get_option( Option::POW_SAVE_SPAM ) 
+            && get_option( Option::POW_FLAG_SAVE ) 
+            && $this->plugin_spam
+        ){
+            $this->save_message( $gdpr_fields, $action, $ajax );
+            $this->print_debug_information( "Message saved" );
         }
 
         // If the spam check is called by a filter
