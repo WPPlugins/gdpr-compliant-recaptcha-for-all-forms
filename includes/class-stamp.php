@@ -60,7 +60,7 @@ class Stamp
                 }
             }
             if( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
-                || strpos( $posted_site, 'dev.whistle-blower.net/wp-cron.php' ) 
+                || strpos( $posted_site, '/wp-cron.php' ) 
             ){
                 $site_whitelisted = true;
             }
