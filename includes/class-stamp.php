@@ -62,7 +62,8 @@ class Stamp
         }
         if( is_string( $posted_site ) && 
             ( strpos( $posted_site, '/wp-admin/admin-ajax.php?action=elementor_1_elementor_updater' ) 
-              || strpos( $posted_site, '/wp-cron.php' ) 
+              || strpos( $posted_site, '/wp-cron.php' )
+              || strpos( $posted_site, '/?wordfence_syncAttackData=' )
             )
         ){
             $site_whitelisted = true;
