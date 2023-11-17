@@ -360,6 +360,7 @@ class Settings_Menu
                     <br>
                     <br><strong>How it works:</strong> Add line by line ajax-actions, that you wish to be whitelisted if the plugin is <b><u>not</u></b> in the 'Explicit mode'. 
                     <br>You can find and copy the action from unwanted messages of the plugin's %sspam or message inbox%s.
+                    <br>If you want to whitelist a set of actions that follow a specific naming convention, you can use \"*\" as wildcard.
                     <br>
                     <br><strong>Example:</strong>
                     <br>

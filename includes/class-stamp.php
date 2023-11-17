@@ -69,10 +69,12 @@ class Stamp
         //Check whether a rest route is used and whether it shall be processed
         $is_restroute = false;
         if( ! get_option( Option::POW_APPLY_REST ) ){
-            $current_domain = $_SERVER['HTTP_HOST'] . '/?rest_route=';
-            $domain_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $current_domain );
-            if ( strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ){
-                $is_restroute = true;
+            if( isset( $_SERVER['HTTP_HOST'] ) ){
+                $current_domain = $_SERVER['HTTP_HOST'] . '/?rest_route=';
+                $domain_without_protocol = preg_replace( '/^(https?:\/\/)/i', '', $current_domain );
+                if ( strpos( $referrer_without_protocol, $domain_without_protocol ) === 0 ){
+                    $is_restroute = true;
+                }
             }
         }
         
@@ -112,13 +114,44 @@ class Stamp
                         $lines = preg_split('/\n|\r/', get_option( Option::POW_ACTION_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
                         if ( count( $lines ) > 0 ){
                             foreach ($lines as $line) {
-                                if( $action == trim ( $line ) ){
+                                if( fnmatch( trim ( $line ), $action ) ){
                                     $excluded = true;
                                     break;
                                 }
                             }
                         }
-                        if( ! $excluded && ! in_array( $action, [ 'forminator_get_nonce', 'tcb_editor_ajax', 'tve_dash_front_ajax', 'tie_save_image_content', 'tie_save_image_file', 'wp_1_wc_privacy_cleanup', 'wordfence_testAjax' ] ) ){
+
+                        function wildcard_match_array( $action, $array ) {
+                            foreach ( $array as $pattern ) {
+                                if ( fnmatch( $pattern, $action ) ) {
+                                    return true; // If any item matches, return true
+                                }
+                            }
+                            return false; // If no match is found in the entire array, return false
+                        }
+
+                        $exclusion_array = array(
+                            'wordfence_*', // Wordfence
+                            'tcb_editor_ajax', 'tve_dash_front_ajax', 'tie_save_image_content', 'tie_save_image_file', // Thrive
+                            'wp_1_wc_privacy_cleanup', 'as_async_request_queue_runner', // WooCommerce
+                            'wp_mail_smtp_*', 'health-check-email-domain_check_test', 'wp_async_request', // wp-mail-smtp
+                            'wp_optimize_ajax', 'save-widget', 'update-widget', 'updraft_*', // wp-optimize
+                            'wpforms_*', // wpforms
+                            'wps-limit-login-unlock', 'wpslimitlogin_rated', // wps-limit-login
+                            'wpcf7-update-welcome-panel', // contact form 7
+                            'forminator_*', 'wpmudev_notices_action' // Forminator
+                        );
+
+                        //Array to exclude specific values from used matching-patterns
+                        $exclusion_from_pattern = array(
+                            'wpforms_submit', 'forminator_submit_form_*',
+                        );
+
+                        if( ! $excluded && 
+                            ( wildcard_match_array( $action, $exclusion_from_pattern )
+                                || ! wildcard_match_array( $action, $exclusion_array )
+                            ) 
+                        ){
                             add_action( 'init', [ $this, 'run' ] );
                             return $this->check_submit( null, $_POST, null, 'ajax-call', $action, $ajax );
                         }
@@ -175,8 +208,10 @@ class Stamp
                 if( get_option( Option::POW_BLOCK_LOGIN ) ){
                     add_action( 'login_head', [ $this, 'add_script_to_header' ], 10 );
                 }
-                if( /*( isset( $_POST ) && ! empty( $_POST ) )*/ $_SERVER['REQUEST_METHOD'] == 'POST' ){
-                    return $this->check_submit( null, $_POST, null, 'ordinary submission' );
+                if( isset( $_SERVER['REQUEST_METHOD'] ) ){
+                    if( $_SERVER['REQUEST_METHOD'] == 'POST' ){
+                        return $this->check_submit( null, $_POST, null, 'ordinary submission' );
+                    }
                 }
             }
         }
