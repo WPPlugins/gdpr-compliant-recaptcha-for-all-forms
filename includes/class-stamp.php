@@ -111,23 +111,30 @@ class Stamp
             return false;
         }
 
-        $excluded_for_analysis = [
-            [ 'action', 'page', 'search', 'messageType', 'search_nonce' ],
-            [ 'action', 'hashStamp', 'hashDifficulty', 'hashNonce' ],
-            [ 'interval', '_nonce', 'action', 'screen_id', 'has_focus' ], //heartbeat
-            [ 'action', 'messageType', 'messages', 'search', 'search_nonce' ],
-            [ 'action', 'messageType', 'messageID', 'message_nonce' ], // render_message
-            [ 'action', 'messageType', 'whitelistKey', 'security_nonce' ], // save whitelist_parameter
-            [ 'action', 'messageType', 'changeType', 'messages', 'search', 'search_nonce' ], // change message type
-            [ 'action', 'messageType', 'key', 'security_nonce'],
+        $excluded_patterns_for_analysis = [
+            [ "page" => "gdpr_pow_options", "action" => "update", "option_page" => "gdpr_pow_header_section" ]
         ];
 
+        $pattern_listed = false;
+        foreach( $excluded_patterns_for_analysis as $existing_pattern ){
+            if( $existing_pattern ){
+                $pattern_listed = Option::compareJSONObjects( $existing_pattern, $_REQUEST, true );
+                if( $pattern_listed )
+                    break;
+            }
+        }
+
+        $excluded_actions_for_analysis = [ 'render_messages', 'render_message', 'delete_message', 'heartbeat', 'save_pattern', 'check_stamp', 'save_list_parameter', 'save_whitelist_parameter', 'change_message_type' ];
         if( $_SERVER['REQUEST_METHOD'] 
             && $_SERVER['REQUEST_METHOD'] === 'POST' 
             && get_option( Option::POW_ANALYSIS_MODE ) 
-            && ! checkArrays( $excluded_for_analysis, array_keys( $_REQUEST ) )
+            && (
+                    //! $ajax && ! checkArrays( $excluded_patterns_for_analysis, array_keys( $_REQUEST ) )
+                    ! $ajax && ! $pattern_listed
+                    || $ajax && ! in_array( $action, $excluded_actions_for_analysis )
+            )
         )
-            $this->save_message( $_REQUEST, $action, $ajax, 4 );
+            $this->save_message( $_REQUEST, $action, $ajax, 4, $this->hash_Values( $client_ip ) );
 
         //If the client, the site, the rest-route, or the action is whitelisted, stop the further processing
         if( ! $ip_whitelisted 
@@ -702,7 +709,7 @@ class Stamp
         if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
             || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
         ){
-            $this->save_message( $gdpr_fields, $action, $ajax, null );
+            $this->save_message( $gdpr_fields, $action, $ajax, null, $this->hash_Values( $this->get_client_ip() ) );
             $this->print_debug_information( "Message saved" );
         }
 
@@ -775,7 +782,7 @@ class Stamp
             && get_option( Option::POW_FLAG_SAVE ) 
             && $this->plugin_spam
         ){
-            $this->save_message( $gdpr_fields, $action, $ajax, null );
+            $this->save_message( $gdpr_fields, $action, $ajax, null, $this->hash_Values( $this->get_client_ip() ) );
             $this->print_debug_information( "Message saved" );
         }
 
@@ -980,7 +987,7 @@ class Stamp
     /** Save a message
      * 
      */
-    public function save_message( $fields, $action, $ajax, $message_type ){
+    public function save_message( $fields, $action, $ajax, $message_type, $ip ){
         //Check for WooCommerce shopping carts and whether they shall be saved
         if ( get_option( Option::POW_SAVE_CART )
             || ! ( 
@@ -991,6 +998,9 @@ class Stamp
                 )
             )
         ) {
+            $posted_site = null;
+            if( array_key_exists( 'REQUEST_URI', $_SERVER ) && array_key_exists( 'HTTP_HOST', $_SERVER ) )
+                $posted_site = $_SERVER['HTTP_HOST'] . preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'REQUEST_URI' ] );
             $forbiddenFields = [];
             if( isset( $fields[ 'hashPWFields' ] ) ){
                 $decodedValues = json_decode( base64_decode( $fields[ 'hashPWFields' ] ), true );
@@ -1015,20 +1025,20 @@ class Stamp
             $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
             if ( count( $lines ) > 0 ){
                 foreach ( $lines as $line ) {
-                    //$value = filter_var( $line, FILTER_SANITIZE_STRING );
-                    $value = htmlspecialchars($line, ENT_QUOTES, 'UTF-8');
+                    $value = wp_kses_post( $line  );
                     $customTitles[ $value ] = $value;
                 }
             }
-
             $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
             $data = array(
                             'rgm_type' => $message_type,
                             'rgm_date' => current_time( 'mysql' ),
                             'rgm_ajax' => $ajax,
                             'rgm_action' => $action,
+                            'rgm_ip' => $ip,
+                            'rgm_site' => $posted_site,
                         );
-            $format = array( '%d','%s', '%d', '%s' );
+            $format = array( '%d','%s', '%d', '%s', '%s', '%s' );
             $wpdb->insert( $table, $data, $format );
             $my_id = $wpdb->insert_id;
 
@@ -1046,11 +1056,8 @@ class Stamp
             $first = true;
             // Remove the protocol (http:// or https://) from the referring URL
             $referrer_without_protocol = null;
-            $posted_site = null;
             if( array_key_exists( 'HTTP_REFERER', $_SERVER ) )
                 $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
-            if( array_key_exists( 'REQUEST_URI', $_SERVER ) && array_key_exists( 'HTTP_HOST', $_SERVER ) )
-                $posted_site = $_SERVER['HTTP_HOST'] . preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'REQUEST_URI' ] );
             $technical_fields[ 'from_site' ] = $referrer_without_protocol;
             $technical_fields[ 'post_on_site' ] = $posted_site;
             $technical_fields[ 'is_ajax' ] = $ajax ? __( 'true', 'gdpr-compliant-recaptcha-for-all-forms' ) : __( 'false', 'gdpr-compliant-recaptcha-for-all-forms' );

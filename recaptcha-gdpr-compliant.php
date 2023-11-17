@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 3.4
+	 * Version: 3.5
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -26,7 +26,7 @@
 	class RCM_Main
 	{
 		/** Current version of the plugin */
-		private $version = '3.4';
+		private $version = '3.5';
 
 		/** Holding the instance of this class */
 		public static $instance;
@@ -42,6 +42,9 @@
 
 		/** Holding an instance of the class Dashboard_Widget */
 		private $dashboard_widget;
+
+		/** Holding an instance of the class Analysis */
+		private $instance_analysis;
 
 		/** Holding an instance of the class Settings_Menu */
 		private $instance_settings_menu;
@@ -59,6 +62,7 @@
 			require_once dirname( __FILE__ ) . '/includes/class-stamp.php';
 			require_once dirname( __FILE__ ) . '/includes/class-settings-menu.php';
 			require_once dirname( __FILE__ ) . '/includes/class-dashboard-widget.php';
+			//require_once dirname( __FILE__ ) . '/includes/class-analysis.php';
 
 			if ( ! self::$instance instanceof self ) {
 				self::$instance = new self();
@@ -78,6 +82,7 @@
 			$this->instance_message_page = new Message_Page();
 			$this->instance_settings_menu = new Settings_Menu();
 			$this->dashboard_widget = new Dashboard_Widget();
+			//$this->instance_analysis = new Analysis();
 			if ( ! defined( 'GDPR_COMPLIANT_RECAPTCHA' ) ) {
 				// in main plugin file 
 				define( 'GDPR_COMPLIANT_RECAPTCHA', plugin_basename( __FILE__ ) );
@@ -173,6 +178,8 @@
 					, rgm_type INT
 					, rgm_date DATETIME
 					, rgm_title VARCHAR(21844)
+					, rgm_ip VARCHAR(255)
+					, rgm_site VARCHAR(21844)
 					, rgm_ajax INT
 					, rgm_action VARCHAR(500)
 					, rgm_pattern VARCHAR(1000)
@@ -219,7 +226,7 @@
 			$current_version = get_option( Option::POW_VERSION );
 
 			// Check the plugin version
-			//if ( $current_version && version_compare( '3.0.7', $current_version, '>' ) ){
+			//if ( $current_version && version_compare( $this->version, $current_version, '>' ) ){
 				
 				//Update tables for older versions
 				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
@@ -235,9 +242,6 @@
 					}
 				}
 
-			//}
-
-			//if ( $current_version && version_compare( '3.1', $current_version, '>' ) ){
 				//Update tables for older versions
 				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_details ) );
 				//Check whether the table exists already
@@ -260,7 +264,22 @@
 							ADD COLUMN rgm_pattern VARCHAR(1000);
 						");
 					}
+					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s','rgm_ip' );
+					if ( $wpdb->get_var( $query ) !== 'rgm_ip' ) {
+						$results = $wpdb->query( "
+							ALTER TABLE " . $table_name_mail . "
+							ADD COLUMN rgm_ip VARCHAR(255);
+						");
+					}
+					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s','rgm_site' );
+					if ( $wpdb->get_var( $query ) !== 'rgm_site' ) {
+						$results = $wpdb->query( "
+							ALTER TABLE " . $table_name_mail . "
+							ADD COLUMN rgm_site VARCHAR(21844);
+						");
+					}
 				}
+
 			//}
 			
 			if ( ! $current_version || version_compare( $this->version, $current_version, '>' ) ){

@@ -278,4 +278,59 @@ class Option
         
         return $count;
     }
+
+    /**Compare whether a JSON obj1 is completely inherited in a JSON object 2 */
+    public static function compareJSONObjects( $obj1, $obj2, $ignoreNull = false ) {
+        if( $obj1 && count( $obj1 ) ){
+            foreach ( $obj1 as $key => $value ) {
+                if ( isset( $obj2[ $key ] ) ) {
+                    if ( $value && ( is_array( $value ) ) && is_array( $obj2[ $key ] ) ) {
+                        if ( ! $this->compareJSONObjects( $value, $obj2[ $key ], $ignoreNull ) ) {
+                            return false;
+                        }
+                    } else {
+                        if ( ! ( $ignoreNull && ( $value === null ) ) ) {
+                            if ( $value !== $obj2[ $key ] ) {
+                                return false;
+                            }
+                        }
+                    }
+                } else {
+                    return false;
+                }
+            }
+            return true;
+        }else{
+            return false;
+        }
+    }
+
+    /**Converts an array of nested Attribute names into a JSON-object */
+    public static function convertToJsonObject( $mysqlResult, $attributeName, $valueName ) {
+        $jsonObject = [];
+        foreach ( $mysqlResult as $row ) {
+            $keys = explode( '->', $row->{ $attributeName } );
+            $currentObject = &$jsonObject;
+    
+            foreach ( $keys as $key ) {
+                // If the key does not exist, create an empty array or object
+                if ( !isset( $currentObject[ $key ] ) ) {
+                    $currentObject[ $key ] = [];
+                }
+    
+                // Move to the next level of the JSON object
+                $currentObject = &$currentObject[ $key ];
+            }
+    
+            // Assign the value to the lowest level of the nested attribute
+            $currentObject = $row->{ $valueName };
+        }
+    
+        return $jsonObject;
+    }
+
+    public static function hash_Values( $x ) {
+        return hash( 'sha256', $x, false );
+    }
+
 }
