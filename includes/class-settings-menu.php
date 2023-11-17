@@ -99,6 +99,80 @@ class Settings_Menu
             EOT ), 'gdpr-compliant-recaptcha-for-all-forms' ), '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES .'">', '</a>' );
 
         $this->options = [
+            Option::POW_EXPLICIT_MODE => new Option(
+                __( 'Explicit mode <br><br>Recommended! <br>Read help!', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                sprintf( __( trim( "
+                    <strong>We highly recommend using this mode!</strong>
+                    <br><br>
+                    <strong>Purpose:</strong> By default, the spam protection is active for most post-requests, but it might not be the most efficient method and can potentially conflict with other plugins, causing compatibility issues. Switching to the recommended explicit mode allows you to apply spam protection only to specific submission types that are explicitly listed. These submission types need to be categorized into two distinct types:
+                    <br><br>
+                    <ul>
+                        <li><strong>Ajax Requests:</strong> List the respective ajax-actions under the <b>Apply on actions</b> ⚙️✔️ option</li>
+                        <li><strong>Non-Ajax Requests:</strong> Specify the relevant message patterns under the <b>Apply on pattern</b> 🔍✔️ option</li>
+                    </ul>
+                    <br><br>
+                    <strong>How it Works:</strong>
+                    <br>Follow these steps to easily list the message types:
+                    <br><br>
+                    <ol>
+                        <li>Enable <b>Analysis mode</b> 🔍 to record all types of messages in the inbox <a href='%s'>Analytic Box</a></li>
+                        <li>Submit the specific form type that you want to be considered by the spam check</li>
+                        <li>Visit the inbox <a href='%s'>Analytic Box</a> and look for the corresponding message related to your submission (usually, it's one of the latest submissions)</li>
+                        <li>If the message is of type Non-Ajax-Request you need to choose the patterns from the fields and the values of the message. If a message has all the attributes and values that you choose now, in the future it will be considered by the spam check. You should try to select as few pattern elements as possible. Example: In order to consider contact form 7, you should use \"_wpcf7\", as all submissions from contact form 7 use this key and unlikely other submission types will use the same. </li>
+                        <li>Enhance the spam check by clicking the relevant button at the bottom of the message to specify the type of submission or action</li>
+                        <li>In some cases, a form submission might trigger multiple separate requests, each resulting in a different message in the Analytic Box. Consider all of them, if applicable</li>
+                        <li>Disable <b>Analysis mode</b> 🔍 to stop recording</li>
+                    </ol>
+                    " ), 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS, admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS ),
+                __( 'Most relevant', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🎯'
+            ),
+            Option::POW_ANALYSIS_MODE => new Option(
+                __( 'Analysis mode', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                sprintf( __( trim( "
+                    <strong>The purpose:</strong> If you cannot see specific submissions in the messages or in the spam inbox, you can enable the analysis mode. As many types of POST-submissions belong to technical background processes, they are ignored by the spam check. Therefore the spam check is running only for the standard submission-routine of WordPress.
+                    But many form builders and other plugins that allow visitors to post content, are using proprietary ways for these submissions.
+                    <br>
+                    <br><strong>How it works:</strong> In this mode all types of POST-submissions will be saved into the <a href='%s'>Analytic Box</a> which is a further type of inbox of this plugin and that can be used to enhance the scope of the spam check.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS ),
+                __( 'Most relevant', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🔍'
+            ),
+            Option::POW_EXPLICIT_ACTION => new Option(
+                __( 'Apply on actions', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                "",
+                sprintf( __( trim( "
+                        Add line by line actions, that you wish to be considered from the spam protection, if the plugin is in the <b>Explicit mode</b> 🎯. 
+                        <br>You can find and copy the action from unwanted messages in the plugin's %sspam or message inbox%s. Or you can use the <b>Analysis mode</b> 🔍 in order to record all types of submissions, open the <a href='%s'>Analytic Box</a>, search for the related message and add its action by clicking the respective button on the bottom of this message.
+                        <br>
+                        <br><strong>Example:</strong> 
+                        <br>
+                        <br><em>forminator_submit_form_custom-forms</em>
+                        <br><em>wpforms_submit</em>
+                    " ), 'gdpr-compliant-recaptcha-for-all-forms' ) , '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES .'">', '</a>', admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS ),
+                __( 'Most relevant', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '⚙️✔️'
+            ),
+            Option::POW_PARAMETER_PATTERN => new Option(
+                __( 'Apply on pattern', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                "",
+                sprintf( __( trim( "
+                    <strong>The purpose:</strong> This option is intended to specify patterns for post parameters to enhance the scope for the spam check. 
+                    If you are facing the problem, that your form submissions are not filtered by the spam check, the most likely reason is that the submission type of the respective forms are not yet recognized by the spam check.
+                    <br>
+                    <br><strong>How it works:</strong> Whereas at this point you can insert and view parameter patterns, the best and easiest way to insert new patterns is to enable <b>Analysis mode</b> 🔍, then submit the form that you want to be considered and search into the %sAnalytic Box%s for the message related to your submission.
+                    Open the message, choose the fields and values for your pattern and add the pattern by clicking on the respective button on the bottom of the message.
+                    <br>Finally you can view and alter all added patterns line by line at this option. The patterns use json format.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ) , '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS .'">', '</a>' ),
+                __( 'Most relevant', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🔍✔️'
+            ),
             Option::POW_BLOCK => new Option(
                 __( 'Block spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 Option::BOOL,
@@ -203,19 +277,6 @@ class Settings_Menu
                 __( "<strong>Warning:</strong> If you save IP adresses of your users, this doesn't comply to the European data privacy act <b>GDPR</b>.", 'gdpr-compliant-recaptcha-for-all-forms' ),
                 __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '🛡️💾'
-            ),
-            Option::POW_ANALYSIS_MODE => new Option(
-                __( 'Analysis mode', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                Option::BOOL,
-                false,
-                sprintf( __( trim( "
-                    <strong>The purpose:</strong> If you cannot see specific submissions in the messages or in the spam inbox, you can enable the analysis mode. As many types of POST-submissions belong to technical background processes, they are ignored by the spam check. Therefore the spam check is running only for the standard submission-routine of WordPress.
-                    But many form builders and other plugins that allow visitors to post content, are using proprietary ways for these submissions.
-                    <br>
-                    <br><strong>How it works:</strong> In this mode all types of POST-submissions will be saved into the <a href='%s'>Analytic Box</a> which is a further type of inbox of this plugin and that can be used to enhance the scope of the spam check.
-                " ), 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS ),
-                __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                '🔍'
             ),
             Option::POW_MESSAGE_HEADS => new Option(
                 __( 'Subject fields', 'gdpr-compliant-recaptcha-for-all-forms' ),
@@ -328,21 +389,6 @@ class Settings_Menu
                 __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '🖥️'
             ),
-            Option::POW_PARAMETER_PATTERN => new Option(
-                __( 'Apply on pattern', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                Option::TEXT,
-                "",
-                sprintf( __( trim( "
-                    <strong>The purpose:</strong> This option is intended to specify patterns for post parameters to enhance the scope for the spam check. 
-                    If you are facing the problem, that your form submissions are not filtered by the spam check, the reason may be that the submission type of the respective forms are not yet recognized by the spam check.
-                    <br>
-                    <br><strong>How it works:</strong> Whereas at this point you can insert and view parameter patterns, the best and easiest way to insert new patterns is to enable <b>Analysis mode</b> 🔍, after that submit the respective form and watch into the %sAnalytic Box%s for the message of this submission.
-                    In the inbox you can add the respective parameter pattern by one click on the respective button which you find on the respective message.
-                    <br>At this point you can view and alter all added patterns line by line. The patterns use json format and consist of all keys from the respective submission type.
-                " ), 'gdpr-compliant-recaptcha-for-all-forms' ) , '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS .'">', '</a>' ),
-                __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                '🔍⚙️'
-            ),
             Option::POW_IP_WHITELIST => new Option(
                 __( 'IP-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 Option::TEXT,
@@ -365,41 +411,6 @@ class Settings_Menu
                 " ), 'gdpr-compliant-recaptcha-for-all-forms' ),
                 __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '📄'
-            ),
-            Option::POW_EXPLICIT_MODE => new Option(
-                __( 'Explicit mode', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                Option::BOOL,
-                false,
-                __( trim( "
-                        If you switch to this mode, the spam protection is only applied on ajax-actions that are explicitly listed beyond the option <b>Explicit actions</b> ✔️. 
-                        <br>
-                        <br>Per default, the spam protection runs for every post-request. If you face any problems, like ajax-posts that are blocked unwantedly, you can 
-                        <br>
-                        <br><ul>
-                                <li>either just exclude the respective ajax-actions by listing them beyond the option <b>Action-Whitelist</b> 🚫,</li>
-                                <li>or change the mode here to <b>Explicit mode</b> 🎯. In this case you need to list all actions that shall be considered for the spam protection in the <b>Explicit actions</b> ✔️.</li>
-                            </ul>
-                        <br>
-                        <br><strong>Note:</strong> Simple non-ajax-submissions are not affected from this option and thus will always be considered by the spam-protection.
-                    " ), 'gdpr-compliant-recaptcha-for-all-forms' ),
-                __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                '🎯'
-            ),
-            Option::POW_EXPLICIT_ACTION => new Option(
-                __( 'Explicit actions', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                Option::TEXT,
-                "",
-                sprintf( __( trim( "
-                        Add line by line actions, that you wish to be considered from the spam protection, if the plugin is in the <b>Explicit mode</b> 🎯. 
-                        <br>You can find and copy the action from unwanted messages in the plugin's %sspam or message inbox%s.
-                        <br>
-                        <br><strong>Example:</strong> 
-                        <br>
-                        <br><em>forminator_submit_form_custom-forms</em>
-                        <br><em>wpforms_submit</em>
-                    " ), 'gdpr-compliant-recaptcha-for-all-forms' ) , '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_MESSAGES .'">', '</a>' ),
-                __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
-                '✔️'
             ),
             Option::POW_ACTION_WHITELIST => new Option(
                 __( 'Action-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
@@ -735,7 +746,7 @@ class Settings_Menu
                     $postValue = filter_input( INPUT_POST, $key, FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
                     $postValue ? array_map( 'sanitize_text_field', $postValue ) : [];
                 } elseif ( $option->getType() === Option::TEXT || $option->getType() === Option::STRING ){
-                    $postValue = stripslashes( sanitize_text_field( $_POST[ $key ]  ) );
+                    $postValue = stripslashes( wp_kses_post( $_POST[ $key ]  ) );
                 } else {
                     // For single values, apply the specified filter
                     $postValue = filter_input( INPUT_POST, $key, $this->get_option_filter( $option->getType() ) );
@@ -789,14 +800,20 @@ class Settings_Menu
         $checkmark = '<span class="large-checkmark">✓</span>';
         $smiley = '<span class="large-smiley">&#128578;</span>';
         $thinking_smiley = '<span class="large-smiley">&#129300;</span>';
-        $message = __('%s The plugin is now active on all of your forms and logins.%s%s %s Happy with the plugin? %s %s%s %s Problems, questions, hints, improvements? %s', 'gdpr-compliant-recaptcha-for-all-forms' );
-        $message_with_links = sprintf( $message, $checkmark, $line_break, $line_break, $smiley, $review_link, $line_break, $line_break, $thinking_smiley, $faq_link );
+        $message1 = __('%s The plugin is now active on all of your forms and logins.%s%s', 'gdpr-compliant-recaptcha-for-all-forms' );
+        $message_with_links1 = sprintf( $message1, $checkmark, $line_break, $line_break );
+        $message2 = __('%s Happy with the plugin? %s %s%s %s Problems, questions, hints, improvements? %s', 'gdpr-compliant-recaptcha-for-all-forms' );
+        $message_with_links2 = sprintf( $message2, $smiley, $review_link, $line_break, $line_break, $thinking_smiley, $faq_link );
 
         ?>
         <div class="recaptchaWrap">
             <h1><?php esc_html_e( $this->plugin_name.' - '.__( 'Settings', 'gdpr-compliant-recaptcha-for-all-forms' ) ) ?>
             </h1>
-            <?php echo( $message_with_links); ?>
+            <?php
+                if( ! get_option( Option::POW_EXPLICIT_MODE ) )
+                    echo( $message_with_links1 );
+                echo( $message_with_links2 );
+            ?>
             <table>
                 <tr>
                     <td>

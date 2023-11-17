@@ -3,7 +3,7 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.3.1
-Stable tag: 3.2
+Stable tag: 3.3
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
@@ -77,17 +77,13 @@ I hope you enjoy using the CAPTCHA plugin! If you are happy with it, I would be 
 
 == Frequently Asked Questions ==
 = Submissions are incorrectly treated as spam =
-This may happen if the Javascript of your page doesn't work properly. Therefore 3 reasons are known:
-1. The problem sometimes occures directly after the installation due to caching. Therefore the required JavaScript to do the proof-of-work, isn't loaded as intended. To fix this, clear the cache on your webserver (Wordpress-caching is usually done by plugins which serve an option to clear the cache) and in your browser.
-2. JavaScript is crashing because of incompatibility of the plugin with another plugin. If you recognize that, I would be happy if you report it to me. Usually I'll fix it within the same day.
-3. Javascript is crashing even without this plugin. Even without this plugin, you should always ensure that JavaScript is working correctly on all of your pages.
-4. In the most browsers you can identify Javascript errors by pressing F12 on your page and navgigating to console. Here you can see what happens on your page.
-= Parsing error in Elementor =
-Appears in Elementor, if your submission was identified as spam. This is not really an error, as it is the message that a spam bot would get when it submits a form.
+1. The problem occasionally occurs right after installation due to caching. In such cases, the necessary JavaScript for proof-of-work isn't loaded as intended. To resolve this, clear the cache on your webserver (WordPress caching is typically managed by plugins, which offer an option to clear the cache) and in your browser.
+2. JavaScript might crash due to incompatibility between this plugin and another one you're using. If you notice this, please report it to me. I usually address such issues within the same day. Additionally, it's crucial to ensure that JavaScript is functioning correctly on all your pages, even without this plugin. In most browsers, you can identify JavaScript errors by pressing F12 on your page and navigating to the console. Here, you can observe what's happening on your page.
+3. Generally, I recommend running the plugin in **Explicit mode 🎯** as it's more efficient and avoids compatibility problems. Please refer to the "help" section for this option.
 = Neither messages, nore spam is shown in the inbox =
-First of all: Check whether the option **🔐 Apply when logged in** is checked. If you are logged in and the option is not checked, the plugin will not be applied. The same holds if you whitelisted the role that is currently logged in with the option **🚷 Whitelist user roles**. Check all other whitelisting options as well.
-If none of these: Whereas the blocking, should work for every form and login on the one hand, on the other hand there may exist several reasons why the inbox and the flagging of spam doesn't work.
-If you still recognize this behaviour, I would be glad if you gave me a notice in the support forum and usually I would ad specific support for your form-builder.
+1. If you test you forms when being logged in, check whether the option **🔐 Apply when logged in** is checked. Otherwise if you are logged in and the option is not checked, the plugin will not be applied. The same holds if you whitelisted the role that is currently logged in with the option **🚷 Whitelist user roles**. Check all other whitelisting options as well.
+2. Activate the **Analysis mode 🔍**, submit the form and look for the message that has been saved for the new submission. Open the message Check enhance the spam check scope for this type of submission. In general I recommend to run the plugin in the **Explicit mode 🎯** and to do so with all types of submissions that you which to be considered for the spam check.
+If none of these: If you recognize this behaviour, I would be glad if you gave me a notice in the support forum and usually I would ad specific support for your form-builder.
 = Problems with WooCommerce/ Jetpack activation =
 If you face problems with the activation of Jetpack this may occur during the handshake-procedure of jetpack. This procedure acts like a bot, when it passes a passphrase from a certain IP adress to an automatically generated form on your site. 
 In order to get this fixed, you need either to disable the option **🖥️ Apply on REST-API**, or to whitelist the respective form that is used to exchange the passphrase. 
@@ -99,15 +95,19 @@ Usually you need to process the following steps for whitelisting:
 Usually you need to whitelist two different sites to connect jetpack:
 1. To connect the site: your-domnain-without-protocol/?rest_route=/jetpack/v4/verify_registration/
 2. To connect your user: your-domnain-without-protocol/?rest_route=/jetpack/v4/remote_authorize/
+Generally, I recommend running the plugin in **Explicit mode 🎯** as it's more efficient and avoids such compatibility problems. Please refer to the "help" section for this option.
 = Problems with activation/ installation of other plugins =
 If you face problems with other plugins (i.e. during plugin installation/ activation) this may occur during handshake-procedures, or during maintenance of your plugin from the vendor. These procedures usually act like bots, as they pass a code or contents via certain automatically generated forms on your site.
 In order to get this fixed you can either disable the option **🖥️ Apply on REST-API**, or whitelist the IP address of your vendor, or you can whitelist the page which contains the maintenance form. In order to check whether such a problem occurs you can check the spam folder of this plugin. Here you find the site adress that you can use for whitelisting as "from_site" too
+Generally, I recommend running the plugin in **Explicit mode 🎯** as it's more efficient and avoids such compatibility problems. Please refer to the "help" section for this option.
 = Webhooks from Thrive automation don't work properly when the plugin is activated =
 You need to whitelist the respective webhooks ( those which the respective service is using to call your site) with the option **📄 Site-Whitelist**. Do not forget to cut the protocoll (i.e. "http" and "https").
 Note: As Thrive doesn't use the standard WordPress-REST-route, just deactivating the option **🖥️ Apply on REST-API** will not work.
+Generally, I recommend running the plugin in **Explicit mode 🎯** as it's more efficient and avoids those compatibility problems. Please refer to the "help" section for this option.
 = Any Webhooks or API-calls do not work =
 You need to whitelist the respective webhooks ( those which the respective service is using to call your site) with the option **📄 Site-Whitelist**. Do not forget to cut the protocoll (i.e. "http" and "https").
 Alternatively you can deactivate the option **🖥️ Apply on REST-API** if your services is using the standard WordPress-REST route.
+Generally, I recommend running the plugin in **Explicit mode 🎯** as it's more efficient and avoids those compatibility problems. Please refer to the "help" section for this option.
 = Problems with Borlabs Script Blocker =
 When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn't work properly, as it doesn't show any JavaScripts. Just deactivate this plugin for the scan and activate it again after the scan.
 = Can't get my problems fixed =
@@ -120,6 +120,10 @@ When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn'
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
 == Changelog ==
+= 3.3 =
+* Explicit mode enhanced
+* Message patterns, now can be specified more precisely
+* General recommendation to run on Explicit mode
 = 3.2 =
 * New mode "Analysis mode" to save all types of message in a new inbox "Analytic Box"
 * New function to save message patterns, to enhance the scope of the spam protection. The message patterns can be saved from the respective messages in the "Analytic box"

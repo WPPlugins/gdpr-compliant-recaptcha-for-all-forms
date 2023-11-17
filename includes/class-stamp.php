@@ -43,7 +43,7 @@ class Stamp
         //Check whether the IP is whitelisted
         $ip_whitelisted = false;
         $client_ip = $this->get_client_ip();
-        $lines = preg_split('/\n|\r/', get_option( Option::POW_IP_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
+        $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_IP_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
         if ( count( $lines ) > 0 ){
             foreach ($lines as $line) {
                 $client_ip == trim ( $line ) ? $ip_whitelisted = true : null;
@@ -52,7 +52,7 @@ class Stamp
 
         //Check whether the site is whitelisted
         $site_whitelisted = false;
-        $lines = preg_split('/\n|\r/', get_option( Option::POW_SITE_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
+        $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_SITE_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
         if ( count( $lines ) > 0 ){
             foreach ($lines as $line) {
                 if ( is_string( $posted_site ) && is_string( trim ( $line ) ) && strpos( $posted_site, trim ( $line ) ) === 0 ){
@@ -140,19 +140,13 @@ class Stamp
                     || $interim_login 
             ) 
         ) {
-            /*if( ! $action ){
-                if ( ! empty( $_REQUEST ) ) {
-                    reset( $_REQUEST );
-                    $action = key( $_REQUEST ) . '_' . current( $_REQUEST );
-                }
-            }*/
             //Ajax-calls get a different treatment
             if( $ajax ){
                 //Post-requests from the plugin
                 if( ! in_array( $action, [ 'get_stamp', 'check_stamp' ] ) ){
                     // If explicit mode, only explicitly listed actions shall be allowed that are listed obn the actions-whitelist
                     if( get_option( Option::POW_EXPLICIT_MODE ) ){
-                        $lines = preg_split('/\n|\r/', get_option( Option::POW_EXPLICIT_ACTION ), -1, PREG_SPLIT_NO_EMPTY);
+                        $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_EXPLICIT_ACTION ), -1, PREG_SPLIT_NO_EMPTY);
                         if ( count( $lines ) > 0 ){
                             foreach ($lines as $line) {
                                 if( $action == trim ( $line ) //explicitly listed ajax-action
@@ -167,7 +161,7 @@ class Stamp
                     // If default mode, all actions will be allowed if they are not listed on the exclusion-list
                     }else{
                         $excluded = false;
-                        $lines = preg_split('/\n|\r/', get_option( Option::POW_ACTION_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
+                        $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_ACTION_WHITELIST ), -1, PREG_SPLIT_NO_EMPTY);
                         if ( count( $lines ) > 0 ){
                             foreach ($lines as $line) {
                                 if( fnmatch( trim ( $line ), $action ) ){
@@ -198,7 +192,7 @@ class Stamp
                             'forminator_*', 'wpmudev_notices_action', // Forminator
                             'et_fb_*', 'et_pb_*', // Divi
                             'heartbeat', // WordPress
-                            'shield_action', //
+                            'shield_action', // Shield
                         );
 
                         //Array to exclude specific values from used matching-patterns
@@ -224,22 +218,58 @@ class Stamp
                     //Do not apply if the request is a wordfence_syncAttackData-Request from Wordfence
                     if ( ! ( isset( $_POST[ 'wordfence_syncAttackData' ] ) && count( $_POST ) === 1 ) ) {
                         add_action( 'init', [ $this, 'run' ] );
+                        $patternFound = false;
                         //Specific posts as proprietary ajax calls
                         $existing_pattern = get_option( Option::POW_PARAMETER_PATTERN );
                         if( $existing_pattern ){
-                            $existing_lines_pattern = explode( "\n", $existing_pattern );
+                            $existing_lines_pattern = preg_split( "/\r\n|\n|\r/", $existing_pattern );
                         
+                            function checkPattern( $a, $b ) {
+                                if( !$a || !$b )
+                                    return false;
+                                if (is_object($b)) {
+                                    $b = get_object_vars($b);
+                                }
+                                if (is_object($a)) {
+                                    $a = get_object_vars($a);
+                                }
+                                foreach ( $a as $key => $value ) {
+                                    // Wenn der Wert in $a ein weiteres assoziatives Array ist, rekursiv überprüfen
+                                    if ( is_array( $value ) || is_object( $value ) ) {
+                                        if ( ! isset( $b[ $key ] ) || ! checkPattern($value, $b[ $key ] ) ) {
+                                            return false;
+                                        }
+                                    }else{
+                                        if ( $value !== null ) {
+                                            // Wenn der Wert in $a nicht null ist, überprüfe, ob der Schlüssel-Wert-Paar in $b existiert
+                                            if ( ! isset( $b[ $key ] ) || $a[ $key ] !== $b[ $key ] ) {
+                                                return false;
+                                            }
+                                        } else {
+                                            // Wenn der Wert in $a null ist, überprüfe, ob der Schlüssel in $b existiert
+                                            if ( ! isset( $b[ $key ] ) ) {
+                                                return false;
+                                            }
+                                        }
+                                    }
+                                }
+                                return true;
+                            }
+
                             // Iterate through the array, convert each field to JSON, and update the array
                             foreach ($existing_lines_pattern as &$line) {
                                 // Trim the line to remove any extra spaces or newline characters
                                 $line = trim( $line );
                                 // Decode the line from JSON to an array
                                 $line = json_decode( $line ); // Passing true makes it return an associative array
+
+                                if ( checkPattern( $line, $_REQUEST ) )
+                                    $patternFound = true;
                             }
                         }else{
                             $existing_lines_pattern = [];
                         }
-                        
+
                         //WooCommerce
                         if( 
                             (
@@ -247,7 +277,7 @@ class Stamp
                             ) || (
                                 isset( $_REQUEST[ 'wc-ajax' ] ) && $_REQUEST[ 'wc-ajax' ] == 'checkout'
                             ) || (
-                                checkArrays( $existing_lines_pattern, array_keys( $_REQUEST ) )
+                                $patternFound
                             )
                         ){
                             return $this->check_submit( null, $_POST, 'specific call' );
@@ -302,14 +332,11 @@ class Stamp
                     add_action( 'check_passwords',[ $this, 'pre_process_submission' ], 1, 1 );
                     add_action( 'password_reset',[ $this, 'pre_process_submission' ], 1, 1 );
                 }
-                add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
-                add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
-                add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
-                /*if( isset( $_SERVER['REQUEST_METHOD'] ) ){
-                    if( $_SERVER['REQUEST_METHOD'] == 'POST' ){
-                        return $this->check_submit( $_POST, 'ordinary submission' );
-                    }
-                }*/
+                if( ! get_option( Option::POW_EXPLICIT_MODE ) ){
+                    add_action( 'preprocess_comment', [ $this, 'pre_process_submission'] );
+                    add_action( 'parse_request',[ $this, 'pre_process_submission' ], 1, 1 );
+                    add_action( 'register_post',[ $this, 'pre_process_submission' ], 1, 1 );
+                }
             }
         }
     }
@@ -683,7 +710,7 @@ class Stamp
             // If message shall be flagged and message is spam
             if( get_option( Option::POW_FLAG_SPAM ) && $this->plugin_spam ){
                 // Line by line for prefixes
-                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
+                $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_FLAG_SUFFIXES ), -1, PREG_SPLIT_NO_EMPTY);
                 if ( count( $lines ) > 0 ){
                     function &accessObjectOrArray(&$object, $path) {
                         $pathSegments = explode('->', $path);
@@ -722,7 +749,7 @@ class Stamp
                     $this->print_debug_information( "Fields flagged" );
                 }
                 // Line by line for new fields
-                $lines = preg_split('/\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
+                $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_FLAG_TAGS ), -1, PREG_SPLIT_NO_EMPTY);
                 if ( count( $lines ) > 0 ){
                     foreach ($lines as $line) {
                         // Add the new field to the _POST array in order to flag this message as spam
@@ -885,9 +912,9 @@ class Stamp
 
     function generate_paths( $my_id , $data, $current_path, $forbiddenFields, $forbiddenKey, $query, $first, $customTitles , $title ) {
         $values = [];
-    
+
         foreach ($data as $key => $value) {
-            $path = $current_path . ($current_path ? "->" : "") . $key;
+            $path = $current_path . ( $current_path ? "->" : "" ) . $key;
             if ( is_array( $value ) || is_object( $value ) ) {
                 if( $forbiddenFields ){
                     if( array_key_exists( $forbiddenKey, $forbiddenFields ) ){
@@ -906,7 +933,7 @@ class Stamp
                 $title = $nested_values[ 2 ];
                 $first = $nested_values[ 3 ];
                 $forbidden = $nested_values[ 4 ];
-            } else {
+            } else {               
                 if( $first ){
                     $first = false;
                 }else{
@@ -965,7 +992,6 @@ class Stamp
             )
         ) {
             $forbiddenFields = [];
-            $pattern = '';
             if( isset( $fields[ 'hashPWFields' ] ) ){
                 $decodedValues = json_decode( base64_decode( $fields[ 'hashPWFields' ] ), true );
                 foreach( $decodedValues as $decodedValue ){
@@ -986,7 +1012,7 @@ class Stamp
 
             //Set the customizable title for the message headers on the message page
             $customTitles = null;
-            $lines = preg_split('/\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
+            $lines = preg_split('/\r\n|\n|\r/', get_option( Option::POW_MESSAGE_HEADS ), -1, PREG_SPLIT_NO_EMPTY );
             if ( count( $lines ) > 0 ){
                 foreach ( $lines as $line ) {
                     //$value = filter_var( $line, FILTER_SANITIZE_STRING );
@@ -995,24 +1021,14 @@ class Stamp
                 }
             }
 
-            foreach ( $fields as $key => $value ) {
-                if( $pattern )
-                    $pattern .= ',';
-                else
-                    $pattern .= '[';
-                $pattern .= '\"' . $key . '\"';
-            }
-            $pattern .= ']';
-
             $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
             $data = array(
                             'rgm_type' => $message_type,
                             'rgm_date' => current_time( 'mysql' ),
                             'rgm_ajax' => $ajax,
                             'rgm_action' => $action,
-                            'rgm_pattern' => $pattern,
                         );
-            $format = array( '%d','%s', '%d', '%s', '%s' );
+            $format = array( '%d','%s', '%d', '%s' );
             $wpdb->insert( $table, $data, $format );
             $my_id = $wpdb->insert_id;
 
@@ -1044,6 +1060,7 @@ class Stamp
             if( get_option( Option::POW_SAVE_IP ) ){
                 $technical_fields[ 'IP adress' ] = $this->get_client_ip();
             }
+
             foreach ( $fields as $key => $value ) {
                 if ( is_array( $value ) || is_object( $value ) ) {
                     $nested_values = $this->generate_paths( $my_id, $value, $key, $forbiddenFields, $key, $query, $first, $customTitles, $title );
@@ -1055,7 +1072,7 @@ class Stamp
                     $query = $nested_values[ 1 ];
                     $title = $nested_values[ 2 ];
                     $first = $nested_values[ 3 ];
-                }else{
+                }else{  
                     $forbidden = false;
                     $this->recursiveSearch( $forbiddenFields, $key, 1, 1, $forbidden );
                     if( $forbidden ){
@@ -1092,8 +1109,8 @@ class Stamp
 
             if( $title !== '' ){
                 $title = substr( $title, 0, -3 );
-                $wpdb->update($table, [ 'rgm_title'=>$title ], array( 'rgm_id'=>$my_id ) );
             }
+            $wpdb->update($table, [ 'rgm_title'=>$title ], array( 'rgm_id'=>$my_id ) );
 
             $wpdb->query( 
                 $wpdb->prepare( $query, $values )

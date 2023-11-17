@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 3.2
+	 * Version: 3.3
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -26,7 +26,7 @@
 	class RCM_Main
 	{
 		/** Current version of the plugin */
-		private $version = '3.2';
+		private $version = '3.3';
 
 		/** Holding the instance of this class */
 		public static $instance;
@@ -190,6 +190,7 @@
 					CREATE TABLE ".$table_name_details." (
 					rgd_id INT AUTO_INCREMENT NOT NULL
 					, rgm_id INT
+					, rgd_original_attribute VARCHAR(21844)
 					, rgd_attribute VARCHAR(21844)
 					, rgd_value VARCHAR(21844)
 					, rgm_posted INT
@@ -198,7 +199,7 @@
 				");
 
 			}
-
+			
 			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_stamp ) );
 			//Check whether the table exists already
 			if ( ! $wpdb->get_var( $query ) == $table_name_stamp ) {
@@ -218,44 +219,49 @@
 			$current_version = get_option( Option::POW_VERSION );
 
 			// Check the plugin version
-			if ( ! $current_version || version_compare( '3.0.7', $current_version, '>' ) ){
+			if ( $current_version && version_compare( '3.0.7', $current_version, '>' ) ){
 				
 				//Update tables for older versions
 				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
 				//Check whether the table exists already
 				if ( $wpdb->get_var( $query ) == $table_name_mail ) {
-
-					$results = $wpdb->query( "
-						ALTER TABLE " . $table_name_mail . "
-						ADD COLUMN rgm_ajax INT,
-						ADD COLUMN rgm_action VARCHAR(500);
-					");
-
+					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s', 'rgm_ajax' );
+					if ( $wpdb->get_var( $query ) !== 'rgm_ajax' ) {
+						$results = $wpdb->query( "
+							ALTER TABLE " . $table_name_mail . "
+							ADD COLUMN rgm_ajax INT,
+							ADD COLUMN rgm_action VARCHAR(500);
+						");
+					}
 				}
 
 			}
 
-			if ( ! $current_version || version_compare( '3.1', $current_version, '>' ) ){
+			//if ( $current_version && version_compare( '3.1', $current_version, '>' ) ){
 				//Update tables for older versions
 				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_details ) );
 				//Check whether the table exists already
 				if ( $wpdb->get_var( $query ) == $table_name_details ) {
-
-					$results = $wpdb->query( "
-						ALTER TABLE " . $table_name_details . "
-						ADD COLUMN rgm_posted INT;
-					");
+					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_details . ' LIKE %s','rgm_posted' );
+					if ( $wpdb->get_var( $query ) !== 'rgm_posted' ) {
+						$results = $wpdb->query( "
+							ALTER TABLE " . $table_name_details . "
+							ADD COLUMN rgm_posted INT;
+						");
+					}
 				}
 				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
 				//Check whether the table exists already
 				if ( $wpdb->get_var( $query ) == $table_name_mail ) {
-
-					$results = $wpdb->query( "
-						ALTER TABLE " . $table_name_mail . "
-						ADD COLUMN rgm_pattern VARCHAR(1000);
-					");
+					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s','rgm_pattern' );
+					if ( $wpdb->get_var( $query ) !== 'rgm_pattern' ) {
+						$results = $wpdb->query( "
+							ALTER TABLE " . $table_name_mail . "
+							ADD COLUMN rgm_pattern VARCHAR(1000);
+						");
+					}
 				}
-			}
+			//}
 			
 			if ( ! $current_version || version_compare( $this->version, $current_version, '>' ) ){
 				update_option( Option::POW_VERSION, $this->version );
