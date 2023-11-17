@@ -39,6 +39,9 @@ class Option
 
     /** @var string */
     const PAGE_QUERY_TRASH = '?page=' . self::PREFIX . 'trash';
+    
+    /** @var string */
+    const PAGE_QUERY_ANALYSIS = '?page=' . self::PREFIX . 'analyse';
 
     /** @var boolean */
     const POW_OPTIONS = self::PREFIX . 'pow_options';
@@ -132,6 +135,15 @@ class Option
 
     /** @var Text */
     const POW_ERROR_MESSAGE = self::PREFIX . 'pow_error_message';
+    
+    /** @var Bool */
+    const POW_ANALYSIS_MODE = self::PREFIX . 'pow_analysis_mode';
+
+    /** @var Text */
+    const POW_PARAMETER_PATTERN = self::PREFIX . 'pow_parameter_pattern';
+
+    /** @var Bool */
+    const POW_SAVE_IP = self::PREFIX . 'pow_save_ip';
 
     /** @var string */
     const HASH = self::PREFIX . 'hash';

@@ -37,6 +37,7 @@ class Message_Page
         add_action( 'wp_ajax_change_message_type', [ $this, 'change_message_type' ] );
         add_action( 'wp_ajax_delete_message', [ $this, 'delete_message' ] );
         add_action( 'wp_ajax_save_whitelist_parameter', [ $this, 'save_whitelist_parameter_callback' ] );
+        add_action( 'wp_ajax_save_pattern', [ $this, 'save_pattern_callback' ] );
     }
 
 
@@ -63,10 +64,12 @@ class Message_Page
         $messages_menu_entry = __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
         $spam_menu_entry = __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' );
         $trash_menu_entry = __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' );
+        $analyse_menu_entry = __( 'Analytic Box', 'gdpr-compliant-recaptcha-for-all-forms' );
 
         $messages_count = Option::get_rows( '' , 1 );
         $spam_count = Option::get_rows( '' , 2 );
         $trash_count = Option::get_rows( '' , 3 );
+        $analyse_count = Option::get_rows( '' , 4 );
         $overall_count = $messages_count + $spam_count + $trash_count;
 
         function entry_counter( $counter ){
@@ -113,6 +116,16 @@ class Message_Page
             [ $this, 'trash_page' ]
         );
         add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles' ] );
+
+        $page = add_submenu_page(
+            Option::PREFIX . 'messages',
+            $analyse_menu_entry,
+            $analyse_menu_entry . entry_counter( $analyse_count ),
+            'edit_pages',
+            Option::PREFIX . 'analyse',
+            [ $this, 'analyse_page' ]
+        );
+        add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles' ] );
     }
 
     /**Add style only for message page */
@@ -135,12 +148,18 @@ class Message_Page
         $this->render_message_page( 3 );
     }
 
+    /*Initialize analyse_page*/
+    public function analyse_page() {
+        $this->render_message_page( 4 );
+    }
+
     /** Add the page for saved messages */
     public function render_message_page( $messageType ) {
         $titles = [
             1 => __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
             2 => __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' )
+            3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
+            4 => __( 'Analytic Box', 'gdpr-compliant-recaptcha-for-all-forms' ),
         ];
         $search = null;
         if ( array_key_exists( 'search', $_POST ) )
@@ -279,7 +298,7 @@ class Message_Page
                     el.checked = false;
                 });
 
-                if( messages.length>0 ){
+                if( messages.length > 0 ){
                     changeMessageType( messages, changeType, search );
                 }
             }
@@ -460,6 +479,36 @@ class Message_Page
                     "&security_nonce=<?php echo( wp_create_nonce( "save_whitelist_nonce_" . esc_js( $messageType ) )); ?>"
                 );
             }
+
+            function savePattern(e, key, buttonId) {
+                e.preventDefault();
+                
+                var xhr = new XMLHttpRequest();
+                xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>', true);
+                xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+
+                xhr.onload = function() {
+                    if (xhr.status === 200) {
+                        var response = JSON.parse(xhr.responseText);
+                        if (response.success == 1) {
+                            // Den Button ausblenden
+                            document.getElementById(buttonId).style.display = "none";
+                            alert( response.data.message );
+                        } else {
+                            // Fehler beim Speichern
+                            alert( response.data.error_message );
+                        }
+                    }
+                };
+
+                xhr.send(
+                    "action=save_pattern" +
+                    "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
+                    "&key=" + key +
+                    "&security_nonce=<?php echo( wp_create_nonce( "save_pattern_nonce_" . esc_js( $messageType ) )); ?>"
+                );
+            }
+
         </script>
         <?php
     }
@@ -565,7 +614,52 @@ class Message_Page
             wp_send_json_success( array( 'message' => __( 'Ajax-action already whitelisted.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
         }
     
-        //wp_die();
+        exit;
+    }
+
+    /** Whitelist Ajax-Action*/
+    function save_pattern_callback() {
+
+        // Check security nonce
+        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
+        $security_nonce = filter_var( $_POST[ 'security_nonce' ], FILTER_UNSAFE_RAW );
+
+        if ( ! wp_verify_nonce( $security_nonce, 'save_pattern_nonce_' . $message_type ) ) {
+            $array_result = array(
+                'error_message' => __( 'Unauthorized request!', 'gdpr-compliant-recaptcha-for-all-forms' )
+            );
+            wp_send_json_error( $array_result );
+            exit;
+        }
+    
+        // Get whitelisting parameters
+        $pattern = stripslashes( sanitize_text_field( $_POST[ 'key' ] ) );
+    
+        $existing_option = get_option( Option::POW_PARAMETER_PATTERN );
+        $existing_lines = explode( "\n", $existing_option );
+    
+        // Check, whether the whitelisting-parameter already exists
+        if ( ! in_array( $pattern, $existing_lines ) ) {
+            // If not add the new parameter
+            $existing_lines[] = $pattern;
+    
+            // Transform to String again
+            $updated_option = implode( "\n", $existing_lines );
+    
+            // Save the option
+            update_option( Option::POW_PARAMETER_PATTERN, $updated_option );
+    
+            // Erfolgsmeldung zurückgeben
+            wp_send_json_success( 
+                array( 
+                    'message' => __( 'Pattern added successfully.', 'gdpr-compliant-recaptcha-for-all-forms' ) 
+                ) 
+            );
+        } else {
+            // Pattern already in place
+            wp_send_json_success( array( 'message' => __( 'Pattern already exists.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
+        }
+    
         exit;
     }
 
@@ -626,15 +720,20 @@ class Message_Page
             $rgm_date = esc_attr( $message->rgm_date );
             $rgm_ajax = esc_attr( $message->rgm_ajax );
             $rgm_action = esc_attr( $message->rgm_action );
+            $rgm_pattern = esc_attr( $message->rgm_pattern );
             $action_whitelisted = false;
+            $action_patterned = false;
 
-            $existing_option = get_option( Option::POW_ACTION_WHITELIST );
-            $existing_lines = explode( "\n", $existing_option );
+            $existing_whitelist = get_option( Option::POW_ACTION_WHITELIST );
+            $existing_lines_whitelist = explode( "\n", $existing_whitelist );
+            $existing_pattern = get_option( Option::POW_PARAMETER_PATTERN );
+            $existing_lines_pattern = explode( "\n", $existing_pattern );
         
             // Check, whether the whitelisting-parameter already exists
-            if ( in_array( $rgm_action, $existing_lines ) )
+            if ( in_array( $rgm_action, $existing_lines_whitelist ) )
                 $action_whitelisted = true;
-
+            if ( in_array( stripslashes( html_entity_decode( $rgm_pattern , ENT_QUOTES, 'UTF-8') ), $existing_lines_pattern ) )
+                $action_patterned = true;
 
             $html.= '
                 <table id="resultTable">
@@ -649,50 +748,72 @@ class Message_Page
                     </div>
                     <input type="hidden" name="messageNonce" id="messageNonce'.$rgm_id.'" value="'.wp_create_nonce( 'get-detail-'.$rgm_id.$message_type ).'" />
             ';
-            if (  $message_type != 1 ){
+            $html.= '<table><th>';
+            if (  $message_type != 1 && $message_type != 4 ){
                 $html.= '
+                        <td>
                         <form id="messageForm'.$rgm_id.'" onSubmit="moveMessage( event, \'messageForm\', '.$rgm_id.', 1 );">
                             <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
                             <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'1' ).'" />
-                            <input type="submit" class="trashButton" id="trashButton" name="trashButton" value="'.__( 'Move to Messages', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
+                            <input type="submit" class="trashButton button-secondary" id="trashButton" name="trashButton" value="'.__( 'Move to Messages', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
                         </form>
+                        </td>
                 ';
             }
-            if (  $message_type != 2 ){
+            if (  $message_type != 2 && $message_type != 4 ){
                 $html.= '
+                        <td>
                         <form id="spamForm'.$rgm_id.'" onSubmit="moveMessage( event, \'spamForm\', '.$rgm_id.', 2 );">
                             <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
                             <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'2' ).'" />
-                            <input type="submit" class="trashButton" id="trashButton" name="trashButton" value="'.__( 'Move to Spam', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
+                            <input type="submit" class="trashButton button-secondary" id="trashButton" name="trashButton" value="'.__( 'Move to Spam', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
                         </form>
+                        </td>
                 ';
             }
-            if ( $message_type != 3 ){
+            if ( $message_type != 3 && $message_type != 4 ){
                 $html.= '
+                        <td>
                         <form id="trashForm'.$rgm_id.'" onSubmit="moveMessage( event, \'trashForm\', '.$rgm_id.', 3 );">
                             <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
                             <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'3' ).'" />
-                            <input type="submit" class="trashButton" id="trashButton" name="trashButton" value="'.__( 'Move to Trash', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
+                            <input type="submit" class="trashButton button-secondary" id="trashButton" name="trashButton" value="'.__( 'Move to Trash', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
                         </form>
+                        </td>
                 ';
             }
-            if ( $message_type == 2 && $rgm_ajax && $rgm_action && ! $action_whitelisted ){
+            if ( $rgm_ajax && $rgm_action && ! $action_whitelisted ){
                 $html.= '
+                    <td>
                     <form id="whitelistForm'.$rgm_id.'" onSubmit="saveWhitelistParameter(event, \''.$rgm_action.'\', \'block_Button_' . $rgm_id . '\');">
                         <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                        <input type="submit" id="block_Button_' . $rgm_id . '" class="blockButton" name="blockButton" value="'.__('Whitelist type of submission', 'gdpr-compliant-recaptcha-for-all-forms').'" />
+                        <input type="submit" id="block_Button_' . $rgm_id . '" class="blockButton button-primary" name="blockButton" value="'.__('Whitelist type of submission', 'gdpr-compliant-recaptcha-for-all-forms').'" />
                     </form>
+                    </td>
                 ';
             }
-            if ( $message_type == 3 ){
+            if ( $message_type == 4 && ! $rgm_ajax && ! $action_patterned ){
                 $html.= '
+                    <td>
+                    <form id="patternForm' . $rgm_id . '" onSubmit=\'savePattern(event, "' . $rgm_pattern . '", "pattern_Button_' . $rgm_id . '");\'>
+                        <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
+                        <input type="submit" id="pattern_Button_' . $rgm_id . '" class="patternButton button-primary" name="patternButton" value="'.__('Enhance spam check on type of submission', 'gdpr-compliant-recaptcha-for-all-forms').'" />
+                    </form>
+                    </td>
+                ';
+            }
+            if ( $message_type == 3 || $message_type == 4 ){
+                $html.= '
+                        <td>
                         <form id="deleteForm'.$rgm_id.'" onSubmit="deleteSingleMessage( event, \'deleteForm\', '.$rgm_id.' );">
                             <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
                             <input type="hidden" name="deleteNonce" id="deleteNonce" value="'.wp_create_nonce( 'delete-message-'.$rgm_id.$message_type ).'" />
-                            <input type="submit" class="trashButton" id="trashButton" name="trashButton" value="'.__( 'Delete', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
+                            <input type="submit" class="trashButton button-primary" id="trashButton" name="trashButton" value="'.__( 'Delete', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
                         </form>
+                        </td>
                 ';
             }
+            $html.= '</th></table>';
             $html.= '</div></td>
             </tr>
             </table>';
@@ -740,30 +861,30 @@ class Message_Page
         <select name="messageAction" id="messageAction">
             <option value="bulk"><?php _e( 'Bulk actions', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
         <?php
-        if( $messageType != 1 ){
+        if( $messageType != 1 && $messageType != 4 ){
             ?>
             <option value="messageForm_1"><?php _e( 'Move to Messages', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
             <?php
         }
-        if( $messageType != 2 ){
+        if( $messageType != 2 && $messageType != 4 ){
             ?>
             <option value="spamForm_2"><?php _e( 'Move to Spam', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
             <?php
         }
-        if( $messageType != 3 ){
+        if( $messageType != 3 && $messageType != 4 ){
             ?>
             <option value="trashForm_3"><?php _e( 'Move to Trash', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
             <?php
         }
-        if( $messageType == 3 ){
+        if( $messageType == 3 || $messageType == 4 ){
             ?>
             <option value="deleteForm"><?php _e( 'Delete', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
             <?php
         }
         ?>
         </select>
-        <input type="button" class="ApplyButton" id="ApplyButton" name="ApplyButton" value="<?php _e( 'Apply', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doMessageAction(event);" />
-        <input type="button" class="DeleteAllButton" id="DeleteAllButton" name="DeleteAllButton" value="<?php _e( 'Delete all', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doDeleteAll(event);" />
+        <input type="button" class="ApplyButton button button-primary" id="ApplyButton" name="ApplyButton" value="<?php _e( 'Apply', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doMessageAction(event);" />
+        <input type="button" class="DeleteAllButton button button-primary" id="DeleteAllButton" name="DeleteAllButton" value="<?php _e( 'Delete all', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doDeleteAll(event);" />
         <?php
         _e( 'Search', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>: <input type="text" class="messageSearch" name="messageSearch" /><br>
         <?php

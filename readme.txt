@@ -3,18 +3,18 @@ Contributors: MatthiasNordwig
 Tags: recaptcha, gdpr, captcha, spam-protection, spam, protect, GDPR, DSGVO, RGPD, invisible, woocommerce, cf7
 Requires at least: 4.8+
 Tested up to: 6.3.1
-Stable tag: 3.1
+Stable tag: 3.2
 Requires PHP: 5.6+
 License: GPLv3
 License URI: http://www.gnu.org/licenses/gpl-3.0.html
 Donate link: https://paypal.me/MatthiasNordwig
 
-Protects all forms and logins against spam and brute-force. Invisible and GDPR-compliant.
+A CAPTCHA that protects all forms and logins against spam and brute-force. Invisible and GDPR-compliant.
 
 == Description ==
 
-[youtube https://youtu.be/l2TUKj0sfz4]
 [youtube https://youtu.be/SWFlzs4vGck]
+[youtube https://youtu.be/FHFaUFk932I]
 
 Protect all your forms and logins against spam and brute-force attacks. The plugin is invisible and compliant to GDPR (RGPD, DSGVO). 
 It has a lot of options on the one hand and comes with a well balanced default configuration. Thus it starts working very well, as soon as it is activated.
@@ -68,11 +68,12 @@ It has a lot of options on the one hand and comes with a well balanced default c
 * CheckoutWC & Flux Checkout
 
 == Thank you! ==
-I hope you enjoy using the plugin! If you are happy with it, I would be glad to get your review and probably a coffee too.
+I hope you enjoy using the CAPTCHA plugin! If you are happy with it, I would be glad to get your review and probably a coffee too.
 
 == Installation ==
 1. Install and activate the plugin via WordPress Plugins page. Done!
 2. Optionally: After activation, you can adjust precisely how messages shall be blocked, flagged or saved in plugin's settings menu.
+3. You should take a look into the message inbox. As many system functions act like bots, it may happen that they are blocked too. From the inbox and from the spam inbox you can jsut whitelist them with one click respectively.
 
 == Frequently Asked Questions ==
 = Submissions are incorrectly treated as spam =
@@ -119,6 +120,12 @@ When you use the Borlabs Script Blocker to scan for JavaScripts, the scan doesn'
 * When deactivating the plugin you will be asked for the reason. If you face any problems I would be glad if you report to it me as detailed as possible. Usually I will fix them quickly. If you give me contcat details, I may inform you as soon as it is fixed.
 
 == Changelog ==
+= 3.2 =
+* New mode "Analysis mode" to save all types of message in a new inbox "Analytic Box"
+* New function to save message patterns, to enhance the scope of the spam protection. The message patterns can be saved from the respective messages in the "Analytic box"
+* The whitelisting of ajax-action is now possible on all inboxes
+* Visitor IPs can be saved (warning: If you enable this option, this is not compliant to GDPR)
+* Bug fix: Passwords from fields with nested fieldnames (i.e. Elementor) where saved in clear with the messages. This issue is fixed now.
 = 3.1 =
 * Non-ajax-calls are only recognized if they stick to WP-standard for submissions
 * Option added to modify the error message for identified spam

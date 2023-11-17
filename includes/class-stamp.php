@@ -83,6 +83,52 @@ class Stamp
         
         $logged_out = array_key_exists( 'loggedout', $_REQUEST ) ? $_REQUEST[ 'loggedout' ] : false;
         $interim_login = array_key_exists( 'interim-login', $_REQUEST ) ? $_REQUEST[ 'interim-login' ] : false;
+        $ajax = defined('DOING_AJAX') && DOING_AJAX;
+        $action = isset( $_REQUEST[ 'action' ] ) ? sanitize_text_field( $_REQUEST[ 'action' ] ) : '';
+
+        function checkArrays( $arrayOfArrays, $comparisonArray ) {
+            if( $comparisonArray ){
+                // Sort the keys of the comparison array
+                ksort( $comparisonArray );
+            
+                // Iterate through the array of arrays and compare keys
+                foreach ( $arrayOfArrays as $innerArray ) {
+                    if( $innerArray ){
+                        // Sort the keys of the current inner array
+                        ksort( $innerArray );
+                        
+                        // Check if all keys from $comparisonArray are present in the current inner array
+                        $keysMatch = $comparisonArray === $innerArray;
+
+                        // If keys match, return true
+                        if ( $keysMatch ) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            // If no matching keys are found, return false
+            return false;
+        }
+
+        $excluded_for_analysis = [
+            [ 'action', 'page', 'search', 'messageType', 'search_nonce' ],
+            [ 'action', 'hashStamp', 'hashDifficulty', 'hashNonce' ],
+            [ 'interval', '_nonce', 'action', 'screen_id', 'has_focus' ], //heartbeat
+            [ 'action', 'messageType', 'messages', 'search', 'search_nonce' ],
+            [ 'action', 'messageType', 'messageID', 'message_nonce' ], // render_message
+            [ 'action', 'messageType', 'whitelistKey', 'security_nonce' ], // save whitelist_parameter
+            [ 'action', 'messageType', 'changeType', 'messages', 'search', 'search_nonce' ], // change message type
+            [ 'action', 'messageType', 'key', 'security_nonce'],
+        ];
+
+        if( $_SERVER['REQUEST_METHOD'] 
+            && $_SERVER['REQUEST_METHOD'] === 'POST' 
+            && get_option( Option::POW_ANALYSIS_MODE ) 
+            && ! checkArrays( $excluded_for_analysis, array_keys( $_REQUEST ) )
+        )
+            $this->save_message( $_REQUEST, $action, $ajax, 4 );
+
         //If the client, the site, the rest-route, or the action is whitelisted, stop the further processing
         if( ! $ip_whitelisted 
             && ! $site_whitelisted 
@@ -94,8 +140,6 @@ class Stamp
                     || $interim_login 
             ) 
         ) {
-            $ajax = defined('DOING_AJAX') && DOING_AJAX;
-            $action = isset( $_REQUEST[ 'action' ] ) ? sanitize_text_field( $_REQUEST[ 'action' ] ) : '';
             /*if( ! $action ){
                 if ( ! empty( $_REQUEST ) ) {
                     reset( $_REQUEST );
@@ -181,12 +225,29 @@ class Stamp
                     if ( ! ( isset( $_POST[ 'wordfence_syncAttackData' ] ) && count( $_POST ) === 1 ) ) {
                         add_action( 'init', [ $this, 'run' ] );
                         //Specific posts as proprietary ajax calls
+                        $existing_pattern = get_option( Option::POW_PARAMETER_PATTERN );
+                        if( $existing_pattern ){
+                            $existing_lines_pattern = explode( "\n", $existing_pattern );
+                        
+                            // Iterate through the array, convert each field to JSON, and update the array
+                            foreach ($existing_lines_pattern as &$line) {
+                                // Trim the line to remove any extra spaces or newline characters
+                                $line = trim( $line );
+                                // Decode the line from JSON to an array
+                                $line = json_decode( $line ); // Passing true makes it return an associative array
+                            }
+                        }else{
+                            $existing_lines_pattern = [];
+                        }
+                        
                         //WooCommerce
                         if( 
                             (
                                 isset( $_POST[ 'update_cart' ] ) && isset( $_POST[ 'cart' ] ) && isset( $_POST[ 'woocommerce-cart-nonce' ] ) 
                             ) || (
                                 isset( $_REQUEST[ 'wc-ajax' ] ) && $_REQUEST[ 'wc-ajax' ] == 'checkout'
+                            ) || (
+                                checkArrays( $existing_lines_pattern, array_keys( $_REQUEST ) )
                             )
                         ){
                             return $this->check_submit( null, $_POST, 'specific call' );
@@ -258,14 +319,7 @@ class Stamp
         if( ! is_admin() ){
             $fields = $_POST;
             // During loading, Wordpress is calling the server with a post request containing the time. We don't want to catch that
-            if( $fields 
-                /*&& ! ( count( $fields ) == 1
-                        && ( isset( $fields[ 'time' ] )  // Wordpress during loading a page
-                            || isset( $fields[ 'course_id' ] ) // Thrive apprentice during loading a course
-                            || isset( $fields[ 'comment_data' ] ) // Thrive apprentice during loading comments
-                        )
-                    )*/
-            ){
+            if( $fields ){
                 return $this->check_submit( $wp, $fields );
             }else{
                 return $wp;
@@ -519,12 +573,11 @@ class Stamp
             },
             
             initCaptcha : function(){
-                fetch('<?php echo admin_url( 'admin-ajax.php' ); ?>', {
-                    method: 'POST',
+                fetch('<?php echo admin_url( 'admin-ajax.php' ); ?>?action=get_stamp', {
+                    method: 'GET',
                     headers: {
                         'Content-Type': 'application/x-www-form-urlencoded'
                     },
-                    body: 'action=get_stamp'
                 })
                 .then(function (response) {
                     return response.json();
@@ -542,19 +595,38 @@ class Stamp
                     gdpr_compliant_recaptcha.initCaptcha();
                     let forms = document.querySelectorAll('form');
                     //This is important to mark password fields. They shall not be posted to the inbox
+                    function convertStringToNestedObject(str) {
+                        var keys = str.match(/[^\[\]]+|\[[^\[\]]+\]/g); // Extrahiere Wörter und eckige Klammern
+                        var obj = {};
+                        var tempObj = obj;
+
+                        for (var i = 0; i < keys.length; i++) {
+                            var key = keys[i];
+
+                            // Wenn die eckigen Klammern vorhanden sind
+                            if (key.startsWith('[') && key.endsWith(']')) {
+                                key = key.substring(1, key.length - 1); // Entferne eckige Klammern
+                            }
+
+                            tempObj[key] = (i === keys.length - 1) ? null : {};
+                            tempObj = tempObj[key];
+                        }
+
+                        return obj;
+                    }
                     forms.forEach(form => {
                         let passwordInputs = form.querySelectorAll("input[type='password']");
-                        let hashPWFields = '';
+                        let hashPWFields = [];
                         passwordInputs.forEach(input => {
-                            hashPWFields += input.getAttribute('name') + '\n';
+                            hashPWFields.push(convertStringToNestedObject(input.getAttribute('name')));
                         });
-
-                        if (hashPWFields !== '') {
+                        
+                        if (hashPWFields.length !== 0) {
                             let hashPWFieldsInput = document.createElement('input');
                             hashPWFieldsInput.type = 'hidden';
                             hashPWFieldsInput.classList.add('hashPWFields');
                             hashPWFieldsInput.name = 'hashPWFields';
-                            hashPWFieldsInput.value = btoa(hashPWFields);
+                            hashPWFieldsInput.value = btoa(JSON.stringify(hashPWFields));//btoa(hashPWFields);
                             form.prepend(hashPWFieldsInput);
                         }
                     });
@@ -603,7 +675,7 @@ class Stamp
         if( ( get_option( Option::POW_SAVE_SPAM ) && ! get_option( Option::POW_FLAG_SAVE ) && $this->plugin_spam
             || get_option( Option::POW_SAVE_CLEAN ) && ! $this->plugin_spam )
         ){
-            $this->save_message( $gdpr_fields, $action, $ajax );
+            $this->save_message( $gdpr_fields, $action, $ajax, null );
             $this->print_debug_information( "Message saved" );
         }
 
@@ -676,7 +748,7 @@ class Stamp
             && get_option( Option::POW_FLAG_SAVE ) 
             && $this->plugin_spam
         ){
-            $this->save_message( $gdpr_fields, $action, $ajax );
+            $this->save_message( $gdpr_fields, $action, $ajax, null );
             $this->print_debug_information( "Message saved" );
         }
 
@@ -809,10 +881,79 @@ class Stamp
 
     }
 
+    /** Transforms an array into a string-represantation */
+
+    function generate_paths( $my_id , $data, $current_path, $forbiddenFields, $forbiddenKey, $query, $first, $customTitles , $title ) {
+        $values = [];
+    
+        foreach ($data as $key => $value) {
+            $path = $current_path . ($current_path ? "->" : "") . $key;
+            if ( is_array( $value ) || is_object( $value ) ) {
+                if( $forbiddenFields ){
+                    if( array_key_exists( $forbiddenKey, $forbiddenFields ) ){
+                        $forbiddenFields = $forbiddenFields[ $forbiddenKey ];
+                        $forbiddenKey = $key;
+                    } else {
+                        $forbiddenFields = null;
+                        $forbiddenKey = null;
+                    }
+                }
+                // Recurse into nested arrays/objects
+                $nested_values = $this->generate_paths( $my_id, $value, $path, $forbiddenFields, $forbiddenKey, $query, $first, $customTitles, $title );
+                // Merge the nested values with the current values array
+                $values = array_merge( $values, $nested_values[ 0 ] );
+                $query = $nested_values[ 1 ];
+                $title = $nested_values[ 2 ];
+                $first = $nested_values[ 3 ];
+                $forbidden = $nested_values[ 4 ];
+            } else {
+                if( $first ){
+                    $first = false;
+                }else{
+                    $query.=",";
+                }
+                $query.= "(%d, %s, %s, %d)";
+                if ( isset( $customTitles[ htmlentities( $path ) ] ) ){
+                    $title .= $value.' | ';
+                }
+                if( $forbiddenFields ){
+                    $forbidden = true;
+                } else {
+                    $forbidden = false;
+                }
+                // Add the path and the corresponding value to the values array alternately
+                $values[] = $my_id;
+                $values[] = $path;
+                $values[] = $value;
+                $values[] = true;
+            }
+        }
+    
+        return [ $values, $query, $title, $first, $forbidden ];
+    }
+
+    /** Recursive search like array_walk_recursive, but with depth-control */
+    function recursiveSearch($array, $parameter, $depth = 0, $maxDepth = 3, &$found = false) {
+        if ($depth > $maxDepth) {
+            return;
+        }
+    
+        foreach ($array as $key => $value) {
+            if ($key === $parameter) {
+                $found = true;
+                return;
+            }
+    
+            if ( is_array( $value ) || is_object( $value ) ) {
+                $this->recursiveSearch($value, $parameter, $depth + 1, $maxDepth, $found);
+            }
+        }
+    }
+
     /** Save a message
      * 
      */
-    public function save_message( $fields, $action, $ajax ){
+    public function save_message( $fields, $action, $ajax, $message_type ){
         //Check for WooCommerce shopping carts and whether they shall be saved
         if ( get_option( Option::POW_SAVE_CART )
             || ! ( 
@@ -824,23 +965,23 @@ class Stamp
             )
         ) {
             $forbiddenFields = [];
+            $pattern = '';
             if( isset( $fields[ 'hashPWFields' ] ) ){
-                $decodedValue = base64_decode( $fields[ 'hashPWFields' ] );
-                $lines = preg_split('/\n|\r/', $decodedValue, -1, PREG_SPLIT_NO_EMPTY);
-                if ( count( $lines ) > 0 ){
-                    foreach ( $lines as $line ) {
-                        $value = htmlspecialchars($line, ENT_QUOTES, 'UTF-8');
-                        //$value = filter_var( $line, FILTER_SANITIZE_STRING );
-                        $forbiddenFields[] = $value;
+                $decodedValues = json_decode( base64_decode( $fields[ 'hashPWFields' ] ), true );
+                foreach( $decodedValues as $decodedValue ){
+                    foreach ( $decodedValue as $forbiddenKey => $forbiddenField ) {
+                        $forbiddenFields[ $forbiddenKey ] = $forbiddenField;
                     }
                 }
             }
             global $wpdb;			
             $wpdb->query('START TRANSACTION');
-            if( $this->plugin_spam ){
-                $message_type = 2;
-            }else{
-                $message_type = 1;
+            if ( ! $message_type ){
+                if( $this->plugin_spam ){
+                    $message_type = 2;
+                }else{
+                    $message_type = 1;
+                }
             }
 
             //Set the customizable title for the message headers on the message page
@@ -854,24 +995,36 @@ class Stamp
                 }
             }
 
+            foreach ( $fields as $key => $value ) {
+                if( $pattern )
+                    $pattern .= ',';
+                else
+                    $pattern .= '[';
+                $pattern .= '\"' . $key . '\"';
+            }
+            $pattern .= ']';
+
             $table = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
             $data = array(
                             'rgm_type' => $message_type,
                             'rgm_date' => current_time( 'mysql' ),
                             'rgm_ajax' => $ajax,
                             'rgm_action' => $action,
+                            'rgm_pattern' => $pattern,
                         );
-            $format = array( '%d','%s', '%d', '%s' );
+            $format = array( '%d','%s', '%d', '%s', '%s' );
             $wpdb->insert( $table, $data, $format );
             $my_id = $wpdb->insert_id;
 
             $query = "INSERT INTO ".$wpdb->prefix."recaptcha_gdpr_details_rgd (
                                                             rgm_id,
                                                             rgd_attribute,
-                                                            rgd_value
+                                                            rgd_value,
+                                                            rgm_posted
                                                             )
                     VALUES 
                     ";
+            $technical_fields = [];
             $values = [];
             $title='';
             $first = true;
@@ -882,61 +1035,36 @@ class Stamp
                 $referrer_without_protocol = preg_replace('/^(https?:\/\/)/i', '', $_SERVER['HTTP_REFERER']);
             if( array_key_exists( 'REQUEST_URI', $_SERVER ) && array_key_exists( 'HTTP_HOST', $_SERVER ) )
                 $posted_site = $_SERVER['HTTP_HOST'] . preg_replace( '/^(https?:\/\/)/i', '', $_SERVER[ 'REQUEST_URI' ] );
-            $fields[ 'from_site' ] = $referrer_without_protocol;
-            $fields[ 'post_on_site' ] = $posted_site;
-            $fields[ 'is_ajax' ] = $ajax ? __( 'true', 'gdpr-compliant-recaptcha-for-all-forms' ) : __( 'false', 'gdpr-compliant-recaptcha-for-all-forms' );
+            $technical_fields[ 'from_site' ] = $referrer_without_protocol;
+            $technical_fields[ 'post_on_site' ] = $posted_site;
+            $technical_fields[ 'is_ajax' ] = $ajax ? __( 'true', 'gdpr-compliant-recaptcha-for-all-forms' ) : __( 'false', 'gdpr-compliant-recaptcha-for-all-forms' );
             if( $action ){
-                $fields[ 'action' ] = $action;
+                $technical_fields[ 'action' ] = $action;
             }
-
-            function generate_paths( $my_id , $data, $current_path, $query, $first, $customTitles , $title ) {
-                $values = [];
-            
-                foreach ($data as $key => $value) {
-                    $path = $current_path . ($current_path ? "->" : "") . $key;
-            
-                    if ( is_array( $value ) || is_object( $value ) ) {
-                        // Recurse into nested arrays/objects
-                        $nested_values = generate_paths( $my_id, $value, $path, $query, $first, $customTitles, $title );
-                        // Merge the nested values with the current values array
-                        $values = array_merge( $values, $nested_values[ 0 ] );
-                        $query = $nested_values[ 1 ];
-                        $title = $nested_values[ 2 ];
-                        $first = $nested_values[ 3 ];
-                    } else {
-                        if( $first ){
-                            $first = false;
-                        }else{
-                            $query.=",";
-                        }
-                        $query.= "(%d, %s, %s)";
-                        if ( isset( $customTitles[ htmlentities( $path ) ] ) ){
-                            $title .= $value.' | ';
-                        }
-                        // Add the path and the corresponding value to the values array alternately
-                        $values[] = $my_id;
-                        $values[] = $path;
-                        $values[] = $value;
-                    }
-                }
-            
-                return [ $values, $query, $title, $first ];
+            if( get_option( Option::POW_SAVE_IP ) ){
+                $technical_fields[ 'IP adress' ] = $this->get_client_ip();
             }
-
             foreach ( $fields as $key => $value ) {
-                if( in_array( $key, $forbiddenFields ) ){
-                    continue;
-                }
                 if ( is_array( $value ) || is_object( $value ) ) {
-                    $nested_values = generate_paths( $my_id, $value, $key, $query, $first, $customTitles, $title );
+                    $nested_values = $this->generate_paths( $my_id, $value, $key, $forbiddenFields, $key, $query, $first, $customTitles, $title );
+                    $forbidden = $nested_values[ 4 ];
+                    if( $forbidden ){
+                        continue;
+                    }
                     $values = array_merge( $values, $nested_values[ 0 ] );
                     $query = $nested_values[ 1 ];
                     $title = $nested_values[ 2 ];
                     $first = $nested_values[ 3 ];
                 }else{
+                    $forbidden = false;
+                    $this->recursiveSearch( $forbiddenFields, $key, 1, 1, $forbidden );
+                    if( $forbidden ){
+                        continue;
+                    }
                     $values[] = $my_id;
                     $values[] = $key;
                     $values[] = $value;
+                    $values[] = true;
                     if ( isset( $customTitles[ $key ] ) ){
                         $title .= $value.' | ';
                     }
@@ -945,8 +1073,21 @@ class Stamp
                     }else{
                         $query.=",";
                     }
-                    $query.= "(%d, %s, %s)";
+                    $query.= "(%d, %s, %s, %d)";
                 }
+            }
+
+            foreach ( $technical_fields as $key => $value ) {
+                $values[] = $my_id;
+                $values[] = $key;
+                $values[] = $value;
+                $values[] = false;
+                if( $first ){
+                    $first = false;
+                }else{
+                    $query.=",";
+                }
+                $query.= "(%d, %s, %s, %d)";
             }
 
             if( $title !== '' ){
@@ -955,7 +1096,7 @@ class Stamp
             }
 
             $wpdb->query( 
-                $wpdb->prepare($query,$values)
+                $wpdb->prepare( $query, $values )
             );
             $wpdb->query('COMMIT');
         }

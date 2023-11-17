@@ -5,7 +5,7 @@
 	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
 	 * Plugin URI: https://programmiere.de/
 	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 3.1
+	 * Version: 3.2
 	 * Requires at least: 4.8+
 	 * Requires PHP: PHP-Version 5.6+
 	 * Author: Matthias Nordwig
@@ -26,7 +26,7 @@
 	class RCM_Main
 	{
 		/** Current version of the plugin */
-		private $version = '3.0.8';
+		private $version = '3.2';
 
 		/** Holding the instance of this class */
 		public static $instance;
@@ -175,6 +175,7 @@
 					, rgm_title VARCHAR(21844)
 					, rgm_ajax INT
 					, rgm_action VARCHAR(500)
+					, rgm_pattern VARCHAR(1000)
 					, PRIMARY KEY (rgm_id)
 					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 				");
@@ -191,6 +192,7 @@
 					, rgm_id INT
 					, rgd_attribute VARCHAR(21844)
 					, rgd_value VARCHAR(21844)
+					, rgm_posted INT
 					, PRIMARY KEY (rgd_id)
 					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 				");
@@ -231,8 +233,32 @@
 
 				}
 
-				update_option( Option::POW_VERSION, $this->version );
+			}
 
+			if ( ! $current_version || version_compare( '3.1', $current_version, '>' ) ){
+				//Update tables for older versions
+				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_details ) );
+				//Check whether the table exists already
+				if ( $wpdb->get_var( $query ) == $table_name_details ) {
+
+					$results = $wpdb->query( "
+						ALTER TABLE " . $table_name_details . "
+						ADD COLUMN rgm_posted INT;
+					");
+				}
+				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
+				//Check whether the table exists already
+				if ( $wpdb->get_var( $query ) == $table_name_mail ) {
+
+					$results = $wpdb->query( "
+						ALTER TABLE " . $table_name_mail . "
+						ADD COLUMN rgm_pattern VARCHAR(1000);
+					");
+				}
+			}
+			
+			if ( ! $current_version || version_compare( $this->version, $current_version, '>' ) ){
+				update_option( Option::POW_VERSION, $this->version );
 			}
 
 		}

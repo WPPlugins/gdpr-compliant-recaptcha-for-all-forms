@@ -196,6 +196,27 @@ class Settings_Menu
                 __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '🚩💾'
             ),
+            Option::POW_SAVE_IP => new Option(
+                __( 'Save spam messages with IP', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                __( "<strong>Warning:</strong> If you save IP adresses of your users, this doesn't comply to the European data privacy act <b>GDPR</b>.", 'gdpr-compliant-recaptcha-for-all-forms' ),
+                __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🛡️💾'
+            ),
+            Option::POW_ANALYSIS_MODE => new Option(
+                __( 'Analysis mode', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::BOOL,
+                false,
+                sprintf( __( trim( "
+                    <strong>The purpose:</strong> If you cannot see specific submissions in the messages or in the spam inbox, you can enable the analysis mode. As many types of POST-submissions belong to technical background processes, they are ignored by the spam check. Therefore the spam check is running only for the standard submission-routine of WordPress.
+                    But many form builders and other plugins that allow visitors to post content, are using proprietary ways for these submissions.
+                    <br>
+                    <br><strong>How it works:</strong> In this mode all types of POST-submissions will be saved into the <a href='%s'>Analytic Box</a> which is a further type of inbox of this plugin and that can be used to enhance the scope of the spam check.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ), admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS ),
+                __( 'Saving Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🔍'
+            ),
             Option::POW_MESSAGE_HEADS => new Option(
                 __( 'Subject fields', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 Option::TEXT,
@@ -306,6 +327,21 @@ class Settings_Menu
                 __( "This option improves the site-security a lot. <br><br><strong>But beware</strong>, several plugins use the REST-API for handshake-procedures, or plugin-maintenance by the vendor. In this case you can control the specific access via the whitelisting options one-by-one.", 'gdpr-compliant-recaptcha-for-all-forms' ),
                 __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
                 '🖥️'
+            ),
+            Option::POW_PARAMETER_PATTERN => new Option(
+                __( 'Apply on pattern', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                Option::TEXT,
+                "",
+                sprintf( __( trim( "
+                    <strong>The purpose:</strong> This option is intended to specify patterns for post parameters to enhance the scope for the spam check. 
+                    If you are facing the problem, that your form submissions are not filtered by the spam check, the reason may be that the submission type of the respective forms are not yet recognized by the spam check.
+                    <br>
+                    <br><strong>How it works:</strong> Whereas at this point you can insert and view parameter patterns, the best and easiest way to insert new patterns is to enable <b>Analysis mode</b> 🔍, after that submit the respective form and watch into the %sAnalytic Box%s for the message of this submission.
+                    In the inbox you can add the respective parameter pattern by one click on the respective button which you find on the respective message.
+                    <br>At this point you can view and alter all added patterns line by line. The patterns use json format and consist of all keys from the respective submission type.
+                " ), 'gdpr-compliant-recaptcha-for-all-forms' ) , '<a href="' . admin_url( 'admin.php', 'https' ) . Option::PAGE_QUERY_ANALYSIS .'">', '</a>' ),
+                __( 'Scope', 'gdpr-compliant-recaptcha-for-all-forms' ),
+                '🔍⚙️'
             ),
             Option::POW_IP_WHITELIST => new Option(
                 __( 'IP-Whitelist', 'gdpr-compliant-recaptcha-for-all-forms' ),
@@ -476,7 +512,6 @@ class Settings_Menu
                 $filtered_value = array_map(function($value) {
                     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
                 }, $raw_option_value);
-                //$filtered_value = array_map( 'filter_var', $raw_option_value, array_fill( 0, count( $raw_option_value ), FILTER_SANITIZE_STRING ) );
                 $option->setValue( $filtered_value );
             } else {
                 $filter = $this->get_option_filter( $type );
@@ -699,6 +734,8 @@ class Settings_Menu
                     // For arrays, filter as strings
                     $postValue = filter_input( INPUT_POST, $key, FILTER_DEFAULT, FILTER_REQUIRE_ARRAY );
                     $postValue ? array_map( 'sanitize_text_field', $postValue ) : [];
+                } elseif ( $option->getType() === Option::TEXT || $option->getType() === Option::STRING ){
+                    $postValue = stripslashes( sanitize_text_field( $_POST[ $key ]  ) );
                 } else {
                     // For single values, apply the specified filter
                     $postValue = filter_input( INPUT_POST, $key, $this->get_option_filter( $option->getType() ) );
