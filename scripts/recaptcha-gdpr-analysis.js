@@ -1,439 +1,286 @@
+/**
+ * Direct-analysis-mode frontend overlay: lets an admin capture not-yet-covered form
+ * submissions and add recognition patterns/actions live from the page.
+ *
+ * Enqueued + localized by Analysis::add_javascript() as the global `gdprAnalysis`
+ * ( { ajaxUrl, storeNonce, i18n:{…} } ). Only loaded when POW_DIRECT_ANALYSIS_MODE is on
+ * and the current user can manage_options. Object literal `gdpr_compliant_recaptcha_analysis`.
+ *
+ * Persistence: captured entries no longer survive page navigation via a client-side
+ * mechanism (no cookies/localStorage/URL-parameters — Art. 5(3) ePrivacy stays out of
+ * scope for this admin-only overlay). Instead, every captured/updated entry is
+ * persisted server-side via persistEntry()
+ * (admin-ajax action `gdpr_analysis_store`, see Analysis::store_analysis_entry()) and
+ * re-fetched on load via restoreEntries() (`gdpr_analysis_restore`).
+ *
+ * This file holds the object DECLARATION plus the pure, DOM- and network-free helpers;
+ * the rest of the overlay lives in four sibling modules (…-model, …-ui, …-guide,
+ * …-capture) that extend the same object. stripPluginFields() and isPasswordKey() stay
+ * HERE on purpose: both are pinned against their server-side twins by tests that read
+ * this file by name (StampStripPluginFieldsTest, CredentialFieldsTest) — moving either
+ * would make those source-level twin checks silently match nothing.
+ *
+ * Load order is enforced by the wp_enqueue_script() dependency chain in
+ * Analysis::add_javascript() — there is no bundler in this plugin and none is being
+ * introduced. The chain is linear and total:
+ *
+ *   gdpr-recaptcha-analysis          (this object literal + the pure helpers)
+ *     -> gdpr-recaptcha-analysis-model
+ *       -> gdpr-recaptcha-analysis-ui
+ *         -> gdpr-recaptcha-analysis-guide
+ *           -> gdpr-recaptcha-analysis-capture   (also registers the window 'load' hook)
+ *
+ * Every module beyond this file extends the SAME object via Object.assign() — one
+ * global, one namespace, unchanged call sites (everything still reads
+ * gdpr_compliant_recaptcha_analysis.foo()). Cross-module calls only ever happen at
+ * RUNTIME (after the load event), never during evaluation, so only the object's
+ * assembly order matters, and the dependency chain fixes that.
+ */
 var gdpr_compliant_recaptcha_analysis = {
-    jsonArray : [],
-    patterns : [],
-    actions : [],
-    originalXhrOpen : XMLHttpRequest.prototype.open,
-    originalXhrSend : XMLHttpRequest.prototype.send,
-    originalFetch : window.fetch,//.bind(window),
-    /** Functions to intercept submit actions */
-    handleFormSubmission : function(form) {
-        //The function is either called from a trigger that is passing an event containing the form, or by the overwritten submit function passing the form directly
-        if (form instanceof Event) {
-            form = form.target;
-        }
-        // Get the form's action attribute
-        const formAction = form.getAttribute('action');
-        const isHttpOrRelativeUrl = formAction && (/^https?:\/\//i.test(formAction) || formAction.startsWith('/'));
-
-        // If the action attribute is an HTTP URL or a relative URL, show user confirmation
-        if (isHttpOrRelativeUrl) {
-            /*const url = new URL(formAction, window.location.origin);
-            const urlSearchParams = url.searchParams;
-            // Get existing parameters from the form's action URL
-            const existingParameters = {};
-            for (const [key, value] of urlSearchParams.entries()) {
-                existingParameters[key] = value;
-            }*/
-
-            // Get form data and convert it to JSON format
-            const formData = new FormData(form);
-            let formDataJSON = {};
-            // Include existing parameters in formDataJSON
-            //Object.assign(formDataJSON, existingParameters);
-            formData.forEach((value, key) => {
-                if(key.includes('[')){
-                    formDataJSON = gdpr_compliant_recaptcha_analysis.mergeNestedArrays(formDataJSON, gdpr_compliant_recaptcha_analysis.convertStringToJsonObject(key, value));
-                }else{
-                    formDataJSON[key] = value;
-                }
-            });
-
-            // Add input fields of type "submit" to formDataJSON
-            const submitButtons = form.querySelectorAll('input[type="submit"][name], button[type="submit"][name]');
-            submitButtons.forEach(submitButton => {
-                if(submitButton.name.includes('[')){
-                    formDataJSON = gdpr_compliant_recaptcha_analysis.mergeNestedArrays(formDataJSON, gdpr_compliant_recaptcha_analysis.convertStringToJsonObject(submitButton.name, submitButton.value));
-                }else{
-                    formDataJSON[submitButton.name] = submitButton.value;
-                }
-            });
-            gdpr_compliant_recaptcha_analysis.updateJSONObject(formDataJSON, true)
-            const formDataBase64 = btoa(JSON.stringify(gdpr_compliant_recaptcha_analysis.jsonArray));
-            form.setAttribute('action', `${formAction}?recaptcha_analysis_data=${formDataBase64}`);
-        }
-    },
-    //Checks whether a JSON object 1 is comletely inherited in an JSON object 2 and if so, in addition results a JSON that contains the diff
-    compareJSONObjects : function(obj1, obj2, ignoreNull = false) {
-        function recursiveComparison(obj1, obj2, ignoreNull) {
-            for (const key in obj1) {
-                if (obj1.hasOwnProperty(key)) {
-                    if (!obj2.hasOwnProperty(key)) {
-                        return false;
-                    }
-                    if (typeof obj1[key] === 'object' && obj1[key] !== null) {
-                        if (!recursiveComparison(obj1[key], obj2[key])) {
-                            return false;
-                        }
-                    } else {
-                        if(!(ignoreNull && (obj1[key] === null || obj1[key] === undefined))){
-                            if (obj1[key] !== obj2[key]) {
-                                return false;
-                            }
-                        }
-                    }
-                }
-            }
-            return true;
-        }
-
-        function findMissingElements(obj1, obj2) {
-            const diff = {};
-            for (const key in obj2) {
-                if (obj2.hasOwnProperty(key)) {
-                    if (!obj1.hasOwnProperty(key)) {
-                        diff[key] = obj2[key];
-                    } else if (typeof obj2[key] === 'object' && obj2[key] !== null) {
-                        const nestedDiff = findMissingElements(obj1[key], obj2[key]);
-                        if (Object.keys(nestedDiff).length > 0) {
-                            diff[key] = nestedDiff;
-                        }
-                    }
-                }
-            }
-            return diff;
-        }
-
-        const areEqual = recursiveComparison(obj1, obj2, ignoreNull);
-        let missingElements = {};
-        if( areEqual )
-            missingElements = findMissingElements(obj1, obj2);
-
-        return { result: areEqual, json: obj1, diff: missingElements };
-    },
-    //Updating the array of JSON objects
-    updateJSONObject : function (newJsonObject, submission = false, ajax = false, assign = false) {
-        let found = false;
-        let wp_ajax = ajax && newJsonObject.hasOwnProperty('action') ? true : false;
-        for (const key in gdpr_compliant_recaptcha_analysis.jsonArray) {
-            result = gdpr_compliant_recaptcha_analysis.compareJSONObjects(newJsonObject, gdpr_compliant_recaptcha_analysis.jsonArray[key]['json']);
-            if( !result['result'] )
-                result = gdpr_compliant_recaptcha_analysis.compareJSONObjects(gdpr_compliant_recaptcha_analysis.jsonArray[key]['json'], newJsonObject);
-            if( result['result'] ){
-                gdpr_compliant_recaptcha_analysis.jsonArray[key]['json'] = result['json'];
-                gdpr_compliant_recaptcha_analysis.jsonArray[key]['diff'] = result['diff'];
-                if(submission)
-                    gdpr_compliant_recaptcha_analysis.jsonArray[key]['submission'] = submission;
-                if(ajax)
-                    gdpr_compliant_recaptcha_analysis.jsonArray[key]['ajax'] = ajax;
-                if(wp_ajax)
-                    gdpr_compliant_recaptcha_analysis.jsonArray[key]['wp_ajax'] = wp_ajax;
-                found = true;
-                break;
-            }
-        }
-        if(!found){
-            if(assign)
-                gdpr_compliant_recaptcha_analysis.jsonArray = newJsonObject;
-            else{
-                gdpr_compliant_recaptcha_analysis.jsonArray.push({
-                        json: newJsonObject, // jsonData object
-                        diff: {}, // Additional meta information
-                        checked: false,
-                        found: false,
-                        saved: false,
-                        submission: submission,
-                        ajax : ajax,
-                        wp_ajax: wp_ajax,
-                });
-            }
-        }
-        gdpr_compliant_recaptcha_analysis.getPatterns();
-        return found;
-    },
-    /**Checking whether for all recorded patterns that have not yet being checked, whether a recognition pattern exists already  */
-    checkPatterns : function(){
-        for (const key in gdpr_compliant_recaptcha_analysis.jsonArray) {
-            if (gdpr_compliant_recaptcha_analysis.jsonArray.hasOwnProperty(key) && !gdpr_compliant_recaptcha_analysis.jsonArray[key]['checked']) {
-                const currentJson = gdpr_compliant_recaptcha_analysis.jsonArray[key]['json'];
-                // Compare the 'json' attribute of currentJson with each comparisonJson
-                for (const patternKey in gdpr_compliant_recaptcha_analysis.patterns) {
-                    const currentPattern = gdpr_compliant_recaptcha_analysis.patterns[patternKey];
-                    if (gdpr_compliant_recaptcha_analysis.compareJSONObjects(currentPattern, currentJson, true)['result']) {
-                        // Do something if they are equal
-                        gdpr_compliant_recaptcha_analysis.jsonArray[key]['found'] = true;
-                        break; // Exit the loop once a match is found
-                    }
-                }
-                gdpr_compliant_recaptcha_analysis.jsonArray[key]['checked'] = true;
-                if(!gdpr_compliant_recaptcha_analysis.jsonArray[key]['found'] && gdpr_compliant_recaptcha_analysis.jsonArray[key]['submission']){
-                    alert( 'The following submission pattern will not yet being recognized by the spam check. Do you whish to add?:' + JSON.stringify(gdpr_compliant_recaptcha_analysis.jsonArray[key]['json']));
-                }
-            }
-        }
-    },
-    /**Ajax-Call to get patterns and actions for submission type recognition */
-    getPatterns : function(){
-        fetch(gdpr_compliant_recaptcha_localized.admin_ajax + '?action=get_patterns', {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/x-www-form-urlencoded'
-            },
-        })
-        .then(response => response.json())
-        .then(response => {
-            gdpr_compliant_recaptcha_analysis.patterns = response.patterns;
-            for (const key in gdpr_compliant_recaptcha_analysis.patterns) {
-                gdpr_compliant_recaptcha_analysis.patterns[key] = JSON.parse(gdpr_compliant_recaptcha_analysis.patterns[key]);
-            }
-            gdpr_compliant_recaptcha_analysis.actions = response.actions;
-            gdpr_compliant_recaptcha_analysis.checkPatterns();
-        });
-    },
-    // Function to convert a nested name of an HTML element into a JSON object
-    convertStringToJsonObject : function(inputString, value) {
-        var keys = inputString.split(/\]\[|\[|\]/).filter(function(key) {
-            return key.length > 0;
-        });
-        var result = {};
-
-        keys.reduce(function(obj, key, index, array) {
-            obj[key] = index === array.length - 1 ? value : {};
-            return obj[key];
-        }, result);
-
-        return result;
-    },
-    // Merging nested objects
-    deepMerge : function(target, source) {
-        for (const key in source) {
-            if (source.hasOwnProperty(key)) {
-                if (typeof source[key] === 'object' && source[key] !== null) {
-                    if (!target[key]) {
-                        target[key] = Array.isArray(source[key]) ? [] : {};
-                    }
-                    gdpr_compliant_recaptcha_analysis.deepMerge(target[key], source[key]);
-                } else {
-                    target[key] = source[key];
-                }
-            }
-        }
-        return target;
-    },
-    // Merging nested and flat objects
-    mergeNestedArrays : function(arr1, arr2) {
-        let mergedArray;
-
-        if (Array.isArray(arr1)) {
-            mergedArray = [...arr1, ...arr2];
-        } else if (typeof arr1 === 'object' && arr1 !== null) {
-            mergedArray = Array.isArray(arr2) ? [...arr2] : [arr2];
-            for (const key in arr1) {
-                if (arr1.hasOwnProperty(key)) {
-                    if( typeof arr1[key] !== 'object' ){
-                        mergedArray.push({ [key]: arr1[key] });
-                    }else{
-                        mergedArray.push({ [key]: gdpr_compliant_recaptcha_analysis.deepMerge({}, arr1[key]) });
-                    }
-                }
-            }
-        } else {
-            mergedArray = Array.isArray(arr2) ? [...arr2] : [arr2];
-        }
-        return mergedArray.reduce((merged, obj) => {
-            gdpr_compliant_recaptcha_analysis.deepMerge(merged, obj);
-            return merged;
-        }, {});
-    },
-    //Converts form data to a JSON
-    formToJSON : function(data){
-        var jsonData;
-        if (data instanceof FormData) {
-            // If data is a FormData object, convert it to JSON
-            jsonData = {};
-            data.forEach(function(value, key) {
-                if(key.includes('[')){
-                    jsonData = gdpr_compliant_recaptcha_analysis.mergeNestedArrays(jsonData, gdpr_compliant_recaptcha_analysis.convertStringToJsonObject(key, value));
-                }else{
-                    jsonData[key] = value;
-                }
-            });
-        } else if (typeof data === 'string') {
-            // If data is a string, try to parse it as JSON
-            try {
-                jsonData = JSON.parse(data);
-            } catch (error) {
-                // If parsing fails, treat it as URL-encoded string
-                jsonData = {};
-                data.split('&').forEach(function(pair) {
-                    pair = pair.split('=');
-                    jsonData[pair[0]] = decodeURIComponent(pair[1] || '');
-                });
-            }
-        } else if (typeof data === 'object') {
-            // If data is already an object, keep it as is
-            jsonData = data;
-        }
-        return jsonData;
-    },
-    //Function to overwrite XMLHttpRequests.send
-    XMLHttpRequestSend : function(data){
-        // Hier kannst du den ausgehenden Request-Body (data) bearbeiten oder loggen
-        if (this._method === 'POST') {
-            var jsonData = gdpr_compliant_recaptcha_analysis.formToJSON(data);
-            var submission = false;
-            var ajax = true;
-            if (data && data instanceof FormData) {
-                submission = true;
-            }
-            gdpr_compliant_recaptcha_analysis.updateJSONObject(jsonData, submission, ajax);
-        }
-        return gdpr_compliant_recaptcha_analysis.originalXhrSend.apply(this, arguments);
-    },
-    //Function to overwrite XMLHttpRequests.open
-    XMLHttpRequestOpen : function(method, url){
-        this._method = method;
-        this._url = url;
-        return gdpr_compliant_recaptcha_analysis.originalXhrOpen.apply(this, arguments);
-    },
-    //Function to overwrite window.fetch
-    windowFetch : function(input, init) {
-        // Hier kannst du die URL und Optionen des ausgehenden Requests bearbeiten oder loggen
-        if (init && init.method && init.method.toUpperCase() === 'POST' && init.body) {
-            var jsonData = gdpr_compliant_recaptcha_analysis.formToJSON(init.body);
-            var submission = false;
-            var ajax = true;
-            if (init.body && init.body instanceof FormData) {
-                submission = true;
-            }
-            gdpr_compliant_recaptcha_analysis.updateJSONObject(jsonData, submission, ajax);
-        }
-        return gdpr_compliant_recaptcha_analysis.originalFetch.apply(this, arguments);
-    },
-    //Function to initiate the analysis on the load page event
-    initiateAnalysis : function(){
-        // Check previously recorded post requests
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.has('recaptcha_analysis_data')) {
-            gdpr_compliant_recaptcha_analysis.updateJSONObject(JSON.parse(atob(urlParams.get('recaptcha_analysis_data'))), false, false, true);
-        }
-
-        // Attach event listeners for submits to all forms
-        const pageForms = document.querySelectorAll('form');
-        pageForms.forEach(form => {
-            form.addEventListener('submit', gdpr_compliant_recaptcha_analysis.handleFormSubmission, false);
-        });
-        pageForms.forEach(form => {
-            form.submit = function() {
-                gdpr_compliant_recaptcha_analysis.handleFormSubmission(this);
-                // Call the original submit method to submit the form
-                HTMLFormElement.prototype.submit.call(this);
-            };
-        });
-
-        // Overwrite standard XMLHttpRequest functions open and send to intercept post requests that use XMLHttpRequest
-        XMLHttpRequest.prototype.open = gdpr_compliant_recaptcha_analysis.XMLHttpRequestOpen;
-        XMLHttpRequest.prototype.send = gdpr_compliant_recaptcha_analysis.XMLHttpRequestSend;
-        // Overwrite standard fetch function to intercept post requests that use fetch
-        window.fetch = gdpr_compliant_recaptcha_analysis.windowFetch;
-    },
-}
-
-window.addEventListener( 'load', gdpr_compliant_recaptcha_analysis.initiateAnalysis);
-
-const nestedObject = {
-    key1: 'value1',
-    key2: {
-        nestedKey1: 'nestedValue1',
-        nestedKey2: 'nestedValue2'
-    },
-    key3: 'value3'
+	idCounter : 0,
+	jsonArray : [],
+	patterns : [],
+	actions : [],
+	routes : [],
+	currentName : '',
+	persistDebounceTimers : {},
+	// typeof guards keep the object literal evaluable outside a browser too (the
+	// Node-based regression tests, tests/js/, require this file for its pure helpers —
+	// same pattern as recaptcha-gdpr-pow.js's originalXhrOpen/originalFetch) — in the
+	// browser these globals always exist, so behaviour there is unchanged.
+	originalXhrOpen : ( typeof XMLHttpRequest !== 'undefined' ) ? XMLHttpRequest.prototype.open : null,
+	originalXhrSend : ( typeof XMLHttpRequest !== 'undefined' ) ? XMLHttpRequest.prototype.send : null,
+	originalFetch : ( typeof window !== 'undefined' ) ? window.fetch : null,//.bind(window),
+	/** Remove the plugin's OWN injected fields from a captured submission before it is
+	 * analyzed/persisted. Security-relevant, not cosmetic: a recognition pattern saved
+	 * from a capture that includes e.g. `gdpr_pow_token` would only match POSTs that
+	 * CARRY the token — a bot simply omitting the field would fall out of the pattern
+	 * and thus out of the spam check entirely. Plugin-injected fields must never become
+	 * part of a pattern (they are also useless as a display name — seekName() would
+	 * otherwise label form entries "gdpr_pow_token").
+	 */
+	stripPluginFields : function(jsonData) {
+		if (jsonData && typeof jsonData === 'object') {
+			delete jsonData['gdpr_pow_token'];
+			delete jsonData['hashPWFields'];
+		}
+		return jsonData;
+	},
+	/** Delete the value at the given key path (array of segments) from a nested object. */
+	removeByPath : function(obj, segments) {
+		if (!obj || typeof obj !== 'object' || !segments || !segments.length) {
+			return;
+		}
+		if (segments.length === 1) {
+			delete obj[segments[0]];
+			return;
+		}
+		gdpr_compliant_recaptcha_analysis.removeByPath(obj[segments[0]], segments.slice(1));
+	},
+	/** The plugin's OWN ajax actions. Client-side twin of the server's
+	 * excluded_actions_for_analysis (Stamp::save_for_analysis): the PoW client posts
+	 * get_stamp/check_stamp through the very fetch/XHR interceptors this overlay
+	 * installs — without this guard the plugin's own traffic shows up as a capturable
+	 * "form" (and saving it as an action would make the spam check monitor itself).
+	 */
+	isOwnPluginAction : function(jsonData) {
+		return !!jsonData && typeof jsonData === 'object'
+			&& ['get_stamp', 'check_stamp', 'gdpr_analysis_store', 'gdpr_analysis_restore', 'save_pattern_frontend'].includes(jsonData.action);
+	},
+	/**
+	 * Client-side twin of RestRoute::extract() (class-rest-route.php) — deliberately a SIMPLER mirror, not a security boundary (unlike the server
+	 * class, which decides whether a submission gets spam-checked): this only feeds the
+	 * "covered"/"not covered" hint in the analysis overlay, so it only needs the two
+	 * spellings a REST-calling fetch()/XHR request actually uses — the `rest_route` query
+	 * parameter (plain permalinks) and the REST-prefix path segment (pretty permalinks,
+	 * gdprAnalysis.restPrefix = `rest_get_url_prefix()`, never hardcode 'wp-json'). The
+	 * server-only `rest_route` POST-BODY spelling has no client-JS equivalent to mirror —
+	 * a fetch()/XHR call never disguises its own target URL that way.
+	 *
+	 * @param {string} url Absolute or relative URL, as passed to fetch()/XHR.open().
+	 * @param {string} [prefix] REST prefix override — used by the Node tests; production
+	 *   callers omit it and fall back to the localized gdprAnalysis.restPrefix.
+	 * @returns {string|null} Canonical route ('/namespace/version/…'), or null.
+	 */
+	extractRestRoute : function(url, prefix) {
+		if (typeof url !== 'string' || '' === url) {
+			return null;
+		}
+		var base = (typeof window !== 'undefined' && window.location) ? window.location.href : 'http://gdpr-analysis.invalid/';
+		var absolute;
+		try {
+			absolute = new URL(url, base);
+		} catch (e) {
+			return null;
+		}
+		// Plain permalinks: the route travels as the `rest_route` query parameter.
+		var restRouteParam = absolute.searchParams.get('rest_route');
+		if (restRouteParam) {
+			var paramSegments = restRouteParam.split('/').filter(Boolean);
+			return paramSegments.length ? '/' + paramSegments.join('/') : null;
+		}
+		// Pretty permalinks: the route is baked into the path, prefixed by the REST prefix.
+		var restPrefix = (typeof prefix === 'string' && prefix)
+			? prefix
+			: ((typeof gdprAnalysis !== 'undefined' && gdprAnalysis && gdprAnalysis.restPrefix) || '');
+		if (!restPrefix) {
+			return null;
+		}
+		var pathSegments = absolute.pathname.split('/').filter(Boolean);
+		var prefixSegments = restPrefix.split('/').filter(Boolean);
+		if (!prefixSegments.length) {
+			return null;
+		}
+		for (var i = 0; i + prefixSegments.length <= pathSegments.length; i++) {
+			var matches = true;
+			for (var j = 0; j < prefixSegments.length; j++) {
+				if (pathSegments[i + j] !== prefixSegments[j]) {
+					matches = false;
+					break;
+				}
+			}
+			if (matches) {
+				var routeSegments = pathSegments.slice(i + prefixSegments.length);
+				return routeSegments.length ? '/' + routeSegments.join('/') : null;
+			}
+		}
+		return null;
+	},
+	/**
+	 * Client-side twin of RestRoute::segments_match() — same two wildcard forms: `*` as
+	 * any segment except the last matches exactly one segment, `*` as the LAST segment
+	 * matches the fixed prefix before it plus any number of further segments.
+	 *
+	 * @param {string[]} routeSegments
+	 * @param {string[]} patternSegments
+	 * @returns {boolean}
+	 */
+	routeSegmentsMatch : function(routeSegments, patternSegments) {
+		if (!patternSegments.length) {
+			return false;
+		}
+		var lastIndex = patternSegments.length - 1;
+		var isSuffix = patternSegments[lastIndex] === '*';
+		var fixed = isSuffix ? patternSegments.slice(0, lastIndex) : patternSegments;
+		if (isSuffix) {
+			if (routeSegments.length < fixed.length) {
+				return false;
+			}
+		} else if (routeSegments.length !== fixed.length) {
+			return false;
+		}
+		for (var i = 0; i < fixed.length; i++) {
+			if (fixed[i] === '*') {
+				continue;
+			}
+			if (fixed[i].toLowerCase() !== String(routeSegments[i]).toLowerCase()) {
+				return false;
+			}
+		}
+		return true;
+	},
+	/**
+	 * Whether `route` is covered by any line of `routes` (POW_REST_ROUTES, one per line —
+	 * same list get_patterns() returns for patterns/actions). Used by checkPatterns() so a
+	 * captured entry whose request targeted an already-monitored route shows "Covered"
+	 * instead of a false "Not covered".
+	 *
+	 * @param {string|null|undefined} route
+	 * @param {string[]|null|undefined} routes
+	 * @returns {boolean}
+	 */
+	routeCovered : function(route, routes) {
+		if (!route || !Array.isArray(routes) || !routes.length) {
+			return false;
+		}
+		var routeSegments = String(route).split('/').filter(Boolean);
+		if (!routeSegments.length) {
+			return false;
+		}
+		return routes.some(function(line) {
+			var patternSegments = String(line).split('/').filter(Boolean);
+			return gdpr_compliant_recaptcha_analysis.routeSegmentsMatch(routeSegments, patternSegments);
+		});
+	},
+	/** Name heuristic for password-carrying fields (fallback when no type info exists). */
+	isPasswordKey : function(key) {
+		const k = String(key).toLowerCase();
+		return k.includes('password') || k.includes('passwort') || /^(pwd|passwd|pass|pass1|pass2|user_pass|edd_user_pass|edd_user_pass2|edd_user_pass_confirm|give_user_pass|give_user_pass_confirm|ppmb_user_pass)$/.test(k);
+	},
+	/** Payment-secret field names — twin of Credential_Fields::PAYMENT_NAMES (exact, or the
+	 * tail after a gateway prefix; `-` counts as `_`). */
+	isPaymentKey : function(key) {
+		const k = String(key).toLowerCase().replace(/-/g, '_');
+		return ['card_number', 'cardnumber', 'cc_number', 'card_cvc', 'card_cvv', 'cvc', 'cvv', 'cvv2', 'card_expiry', 'card_exp_month', 'card_exp_year', 'exp_month', 'exp_year', 'iban']
+			.some(name => k === name || (k.length > name.length + 1 && k.endsWith('_' + name)));
+	},
+	/** Remove password field VALUES from a captured submission before it is persisted.
+	 * Security-relevant: analysis entries are stored server-side and readable by every
+	 * admin — without this, one admin logging in (or a user submitting a password form)
+	 * while direct-analysis mode is active would leak the cleartext password to all
+	 * other admins. Three layers, most authoritative first:
+	 *  1. The plugin's own hashPWFields marker (recaptcha-gdpr-pow.js injects it into
+	 *     every form at init, listing the form's input[type=password] names) — it
+	 *     travels inside the serialized body, so it also covers the XHR/fetch paths.
+	 *  2. A live DOM check on the form (form-capture path only).
+	 *  3. A key-name heuristic — covers dynamically added forms (which never got the
+	 *     marker) and hand-built ajax bodies. A false positive only costs one field in
+	 *     an analysis capture; a false negative would leak a password.
+	 * Must run BEFORE stripPluginFields(), which deletes the hashPWFields marker.
+	 */
+	stripPasswordFields : function(jsonData, form) {
+		if (!jsonData || typeof jsonData !== 'object') {
+			return jsonData;
+		}
+		if (typeof jsonData['hashPWFields'] === 'string') {
+			try {
+				JSON.parse(atob(jsonData['hashPWFields'])).forEach(nested => {
+					const segments = [];
+					let node = nested;
+					while (node && typeof node === 'object') {
+						const key = Object.keys(node)[0];
+						if (key === undefined) {
+							break;
+						}
+						segments.push(key);
+						node = node[key];
+					}
+					gdpr_compliant_recaptcha_analysis.removeByPath(jsonData, segments);
+				});
+			} catch (e) {
+				// Malformed marker — layers 2/3 below still apply.
+			}
+		}
+		if (form && form.querySelectorAll) {
+			form.querySelectorAll('input[type="password"][name]').forEach(input => {
+				gdpr_compliant_recaptcha_analysis.removeByPath(jsonData, input.getAttribute('name').match(/[^\[\]]+/g) || []);
+			});
+		}
+		(function walk(obj) {
+			if (!obj || typeof obj !== 'object') {
+				return;
+			}
+			Object.keys(obj).forEach(key => {
+				if (gdpr_compliant_recaptcha_analysis.isPasswordKey(key) || gdpr_compliant_recaptcha_analysis.isPaymentKey(key)) {
+					delete obj[key];
+				} else {
+					walk(obj[key]);
+				}
+			});
+		})(jsonData);
+		return jsonData;
+	},
 };
 
-function createFormForNestedObject(obj, parentKey = null, form) {
-    if(!parentKey){
-        const tableHeadings = ["Choose for pattern", "Key", "Choose for pattern", "Value"];
-
-        // Erstelle die Kopfspalte der Tabelle
-        const thead = document.createElement("thead");
-        const headingRow = document.createElement("tr");
-    
-        tableHeadings.forEach(headingText => {
-            const th = document.createElement("th");
-            th.textContent = headingText;
-            headingRow.appendChild(th);
-        });
-    
-        thead.appendChild(headingRow);
-        form.appendChild(thead);
-    }
-
-    for (const key in obj) {
-        if (obj.hasOwnProperty(key)) {
-            const fullPath = parentKey ? `${parentKey}_${key}` : key;
-            const value = obj[key];
-
-            // Nur Eingabefelder für einfache Werte erstellen, nicht für verschachtelte Objekte
-            if (typeof value !== "object" || value === null) {
-                // Erstelle eine Zeile in der Tabelle
-                const row = document.createElement("tr");
-
-                // 1. Spalte: Checkbox für den Key
-                const keyCheckboxCell = document.createElement("td");
-                const keyCheckbox = document.createElement("input");
-                keyCheckbox.type = "checkbox";
-                keyCheckbox.id = `key_check_${fullPath}`;
-                keyCheckbox.name = `key_check_${fullPath}`;
-                keyCheckbox.value = fullPath;
-                keyCheckboxCell.appendChild(keyCheckbox);
-                row.appendChild(keyCheckboxCell);
-
-                // 2. Spalte: Eingabefeld für den Key
-                const keyInputCell = document.createElement("td");
-                const keyInput = document.createElement("input");
-                keyInput.type = "text";
-                keyInput.id = `key_input_${fullPath}`;
-                keyInput.name = `key_input_${fullPath}`;
-                keyInput.value = fullPath;
-                keyInputCell.appendChild(keyInput);
-                row.appendChild(keyInputCell);
-
-                // 3. Spalte: Checkbox für den Wert
-                const valueCheckboxCell = document.createElement("td");
-                const valueCheckbox = document.createElement("input");
-                valueCheckbox.type = "checkbox";
-                valueCheckbox.id = `value_check_${fullPath}`;
-                valueCheckbox.name = `value_check_${fullPath}`;
-                valueCheckbox.value = value;
-                valueCheckboxCell.appendChild(valueCheckbox);
-                row.appendChild(valueCheckboxCell);
-
-                // 4. Spalte: Eingabefeld für den Wert
-                const valueInputCell = document.createElement("td");
-                const valueInput = document.createElement("input");
-                valueInput.type = "text";
-                valueInput.id = `value_input_${fullPath}`;
-                valueInput.name = `value_input_${fullPath}`;
-                valueInput.value = value;
-                valueInputCell.appendChild(valueInput);
-                row.appendChild(valueInputCell);
-
-                // Füge die Zeile der Tabelle hinzu
-                form.appendChild(row);
-            }
-
-            // Wenn es sich um ein verschachteltes Objekt handelt, rufe die Funktion rekursiv auf
-            if (typeof value === "object" && value !== null) {
-                createFormForNestedObject(value, fullPath, form);
-            }
-        }
-    }
+// Expose the pure, DOM-independent helpers for the Node-based regression tests
+// (tests/js/, run via `node --test`) — same pattern as recaptcha-gdpr-pow.js's export
+// block. No effect in the browser: `module` is undefined there, so this is skipped and
+// the file stays a plain enqueued script.
+if ( typeof module !== 'undefined' && module.exports ) {
+	module.exports = {
+		extractRestRoute : gdpr_compliant_recaptcha_analysis.extractRestRoute,
+		routeSegmentsMatch : gdpr_compliant_recaptcha_analysis.routeSegmentsMatch,
+		routeCovered : gdpr_compliant_recaptcha_analysis.routeCovered,
+		isPaymentKey : gdpr_compliant_recaptcha_analysis.isPaymentKey,
+	};
 }
-
-// Dynamisches Erzeugen des Div-Elements
-const gdprContainer = document.createElement("div");
-gdprContainer.id = "gdpr-analysis-container";
-document.body.appendChild(gdprContainer);
-
-// Dynamisches Erzeugen des Formulars im Div-Element
-const gdprForm = document.createElement("form");
-gdprForm.id = "gdpr-analysis-form";
-gdprContainer.appendChild(gdprForm);
-
-// Dynamisches Erzeugen der Tabelle im Formular
-const gdprTable = document.createElement("table");
-gdprTable.id = "gdpr-analysis-table";
-gdprForm.appendChild(gdprTable);
-
-
-// Funktion aufrufen, um das Formular zu erstellen
-createFormForNestedObject(nestedObject, null, gdprTable);

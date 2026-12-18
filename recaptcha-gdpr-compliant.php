@@ -1,314 +1,595 @@
 <?php
-	
+
 	/**
-	 * 
-	 * Plugin Name: GDPR Compliant ReCaptcha for all forms
+	 *
+	 * Plugin Name: Invisible Anti-Spam & CAPTCHA — reCAPTCHA Alternative for All Forms
 	 * Plugin URI: https://programmiere.de/
-	 * Description: This plugin protects all forms and logins against spam and brute-force attacks. Invisible, GDPR compliant and user input is not required.
-	 * Version: 3.5
-	 * Requires at least: 4.8+
-	 * Requires PHP: PHP-Version 5.6+
+	 * Description: Invisible spam protection for every form, login and checkout. No puzzles, no checkboxes, no external services — a CAPTCHA your visitors never see.
+	 * Version: 6.4.1
+	 * Requires at least: 4.8
+	 * Requires PHP: 7.1
 	 * Author: Matthias Nordwig
 	 * Author URI: https://programmiere.de
-	 * Text Domain: wordpress.org/plugins/gdpr-compliant-recaptcha-for-all-forms
-	 * License: GPLv2
+	 * Text Domain: gdpr-compliant-recaptcha-for-all-forms
+	 * License: GPLv2 or later
 	 * License URI: https://www.gnu.org/licenses/gpl-2.0.html
-	 * 
+	 *
 	 */
 
 	namespace VENDOR\RECAPTCHA_GDPR_COMPLIANT;
 
-	defined( 'ABSPATH' ) or die( 'Are you ok?' );
+	defined( 'ABSPATH' ) || die( 'Are you ok?' );
 
 	/** Class Core
-	 * 
+	 *
 	 */
-	class RCM_Main
-	{
-		/** Current version of the plugin */
-		private $version = '3.5';
+class RCM_Main {
 
-		/** Holding the instance of this class */
-		public static $instance;
+	/**
+	 * Current version of the plugin. Single source of truth for every
+	 * wp_enqueue_script/style version parameter (cache buster) — a hardcoded,
+	 * stale per-file version already bit us once: browsers kept serving the old
+	 * style_analysis.css after a release, rendering the redesigned overlay
+	 * unstyled. Keep the plugin header comment above in sync.
+	 */
+	const VERSION = '6.4.1';
 
-		/** Holding an instance of the class Message_Page */
-		private $instance_message_page;
+	/** Current version of the plugin */
+	private $version = self::VERSION;
 
-		/** Holding an instance of the class Stamp */
-		private $instance_stamp;
+	/** Holding the instance of this class */
+	public static $instance;
 
-		/** Holding an instance of the class Scoring */
-		private $instance_scoring;
+	/** Holding an instance of the class Message_Page */
+	private $instance_message_page;
 
-		/** Holding an instance of the class Dashboard_Widget */
-		private $dashboard_widget;
+	/** Holding an instance of the class Stamp */
+	private $instance_stamp;
 
-		/** Holding an instance of the class Analysis */
-		private $instance_analysis;
+	/** Holding an instance of the class Scoring */
+	private $instance_scoring;
 
-		/** Holding an instance of the class Settings_Menu */
-		private $instance_settings_menu;
+	/** Holding an instance of the class Dashboard_Widget */
+	private $dashboard_widget;
 
-		/** An array of options in order to control the plugin */
-		private $options;
+	/** Holding an instance of the class Message_Cleanup — kept because deactivate()
+	 * needs exactly THIS instance to unregister what its constructor registered.
+	 *
+	 * @var Message_Cleanup
+	 */
+	private $instance_message_cleanup;
 
-		/** Get an instance of the class
-		 * 
-		 */
-		public static function getInstance()
-		{
-			require_once dirname( __FILE__ ) . '/includes/class-option.php';
-			require_once dirname( __FILE__ ) . '/includes/class-message-page.php';
-			require_once dirname( __FILE__ ) . '/includes/class-stamp.php';
-			require_once dirname( __FILE__ ) . '/includes/class-settings-menu.php';
-			require_once dirname( __FILE__ ) . '/includes/class-dashboard-widget.php';
-			//require_once dirname( __FILE__ ) . '/includes/class-analysis.php';
+	/** Holding an instance of the class Analysis */
+	private $instance_analysis;
 
-			if ( ! self::$instance instanceof self ) {
-				self::$instance = new self();
-			}
+	/** Holding an instance of the class Settings_Menu */
+	private $instance_settings_menu;
 
-			return self::$instance;
+	/** An array of options in order to control the plugin */
+	private $options;
+
+	/** Get an instance of the class
+	 *
+	 */
+	public static function get_instance() {
+		// WELCHE Klassen es gibt und in welcher Reihenfolge sie geladen werden, steht seit
+		// dem Dateigroessen-Schnitt in includes/load-classes.php — diese Datei hier haelt den
+		// Lebenszyklus, nicht die Dateiliste.
+		require_once __DIR__ . '/includes/load-classes.php';
+
+		if ( ! self::$instance instanceof self ) {
+			self::$instance = new self();
 		}
 
-		/** Constructor of the class
-		 */
-		private function __construct()
-		{
-			$this->activate();
-			$this->instance_stamp = new Stamp();
-			add_action( 'admin_init', [ $this, 'gdpr_compliant_recaptcha_state_assets'], 10, 1 );
-			add_action( 'activated_plugin', [ $this, 'activated' ] );
-			$this->instance_message_page = new Message_Page();
-			$this->instance_settings_menu = new Settings_Menu();
-			$this->dashboard_widget = new Dashboard_Widget();
-			//$this->instance_analysis = new Analysis();
-			if ( ! defined( 'GDPR_COMPLIANT_RECAPTCHA' ) ) {
-				// in main plugin file 
-				define( 'GDPR_COMPLIANT_RECAPTCHA', plugin_basename( __FILE__ ) );
-			}
-			//add_action('plugins_loaded', [$this, 'localization']);
-			add_action('wp', [ $this, 'schedule_message_deletion' ]);
-			// Hook the function to the scheduled event with parameters
-			add_action('delete_old_messages_event', [ $this, 'delete_old_messages' ], 10);
+		return self::$instance;
+	}
+
+	/** Constructor of the class
+	 */
+	private function __construct() {
+		$this->activate();
+		$this->instance_stamp = new Stamp();
+		if ( get_option( Option::POW_SIMULATE_SPAM ) ) {
+			add_action( 'admin_enqueue_scripts', array( $this, 'warning_simulation' ) );
+			add_action( 'wp_enqueue_scripts', array( $this, 'warning_simulation' ) );
+			add_action( 'admin_notices', array( $this, 'warning_simulation_notice' ) );
 		}
-
-		function localization() {
-			load_plugin_textdomain( 'gdpr-compliant-recaptcha-for-all-forms', false, basename( dirname( __FILE__ ) ) . '/languages' );
+		add_action( 'activated_plugin', array( $this, 'activated' ) );
+		$this->instance_message_page  = new Message_Page();
+		$this->instance_settings_menu = new Settings_Menu();
+		// Not stored: its constructor registers the admin hooks, which keep the instance
+		// alive for the request (matches WordPress's usual add_action( [$this, …] ) idiom).
+		new Scope_Sync();
+		add_action( 'admin_notices', array( Risk_Enforcement::class, 'render_migration_notice' ) );
+		// Same idiom: the one-off notice telling an upgraded installation that gibberish
+		// detection is now selection-based and therefore off until fields are picked.
+		( new Gibberish_Notice() )->run();
+		// Same idiom: the one-off request for a wordpress.org review, shown on this
+		// plugin's own admin screens only, once the installation has stood for a month
+		// and sorted enough spam to have an opinion (handbuch/admin.md).
+		( new Review_Request() )->run();
+		// Same idiom: the one-off call for translators, per language, on this plugin's own
+		// screens when the admin language is below the 90% language-pack line
+		// (handbuch/translations.md).
+		( new Translation_Request() )->run();
+		// Same idiom: the deactivation feedback box on plugins.php — the only place in
+		// this plugin that talks to a server other than the site's own, which is why
+		// the endpoint, the disclosure and every string of it live in one class
+		// (handbuch/feedback.md) instead of inside the script.
+		( new Deactivation_Feedback() )->run();
+		// Same idiom: registers the credential-field proposal notice, its two
+		// one-click handlers and the message-inbox rescue ajax endpoint.
+		new Credential_Learning();
+		// Same idiom: registers the "an over-broad pattern discarded an admin save"
+		// notice and its dismiss handler. The marker it reads is written by
+		// Stamp::check_submit()'s block branch and by nothing else.
+		new Overbroad_Pattern_Guard();
+		// Same idiom: registers the Abilities API surface (core 6.9+), the Connectors
+		// card (core 7.0+) and the stage-3 warning notice. All internally guarded, so
+		// this costs nothing on older WordPress.
+		new Abilities();
+		$this->dashboard_widget = new Dashboard_Widget();
+		if ( get_option( Option::POW_DIRECT_ANALYSIS_MODE ) ) {
+			$this->instance_analysis = new Analysis();
 		}
-
-		/** Include the Javascript for proof of work calculation on the client-side
-		 */
-		public function gdpr_compliant_recaptcha_state_assets() {
-			global $pagenow;
-
-			if ( $pagenow === 'plugins.php' ) {
-				wp_enqueue_script('wp-deactivation-message', plugins_url('/scripts/recaptcha-gdpr-pro-state.js', __FILE__ ), [], '1.0.0', true );
-			}
+		if ( ! defined( 'GDPR_COMPLIANT_RECAPTCHA' ) ) {
+			// in main plugin file
+			define( 'GDPR_COMPLIANT_RECAPTCHA', plugin_basename( __FILE__ ) );
 		}
+		// Its constructor registers the daily schedule and the 'delete_old_messages_event'
+		// callback; stored because deactivate() has to unregister that same instance.
+		$this->instance_message_cleanup = new Message_Cleanup();
+	}
 
-		// Function to delete old messages based on days to keep and rgm_type
-		public function delete_old_messages() {
-			global $wpdb;
-			$days_to_keep[ 0 ] = 0;
-			$days_to_keep[ 1 ] = get_option( Option::POW_CRON_DELETE_INBOX );
-			$days_to_keep[ 2 ] = get_option( Option::POW_CRON_DELETE_SPAM );
-			$days_to_keep[ 3 ] = get_option( Option::POW_CRON_DELETE_TRASH );
-			
-			foreach( $days_to_keep as $key => $value ){
-				if( $value ){
-					global $wpdb;
-					$rgm_type = $key;
-					$days = $days_to_keep[ $key ];
-					// Calculate the date threshold (older than X days)
-					$threshold_date = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+	public function warning_simulation_notice() {
+		?>
+			<div class="notice notice-warning is-dismissible">
+				<p><?php esc_html_e( 'Beware❗ The GDPR-Compliant ReCaptcha-Plugin is running in simulation mode. This means, that currently all post-requests are treated as spam and thus are probably blocked. This warning and the red colored menu appears as long as the simulation mode is active.', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></p>
+			</div>
+			<?php
+	}
 
-					// Define the table names
-					$message_table = $wpdb->prefix . 'recaptcha_gdpr_message_rgm';
-					$details_table = $wpdb->prefix . 'recaptcha_gdpr_details_rgd';
+	/** Initialize the admin area*/
+	public function warning_simulation() {
+		//Registers the stly for the message_page but don't enqueue it yet
+		wp_enqueue_style( 'gdprCompliantWarningStyle', plugin_dir_url( __FILE__ ) . '/css/style_warning_simulation.css', array(), '1.0.2' );
+	}
 
-					// Get message IDs based on the WHERE condition
-					$message_ids = $wpdb->get_col($wpdb->prepare("
-						SELECT rgm_id FROM $message_table WHERE rgm_date < %s AND rgm_type = %d
-					", $threshold_date, $rgm_type));
+	/** Activation of the plugin */
+	public function activate() {
 
-					if (!empty($message_ids)) {
-						// Convert message IDs array to a comma-separated string for the SQL query
-						$message_ids_str = implode(',', $message_ids);
+		$current_version = get_option( Option::POW_VERSION );
 
-						// Delete related details from the details table
-						$wpdb->query($wpdb->prepare("
-							DELETE FROM $details_table WHERE rgm_id IN ($message_ids_str)
-						"));
+		// No stored version means the tables are about to be created for the first
+		// time — remembered here because update_option() below erases the evidence.
+		$is_fresh_install = ! $current_version;
 
-						// Delete old messages from the main message table
-						$wpdb->query($wpdb->prepare("
-							DELETE FROM $message_table WHERE rgm_id IN ($message_ids_str)
-						"));
-					}
-				}
-			}
-		}
+		// Check the plugin version
+		if ( ! $current_version || version_compare( $this->version, $current_version, '>' ) ) {
 
-		// Schedule the function to check for messages that shall be deleted
-		function schedule_message_deletion() {
-			if ( !wp_next_scheduled( 'delete_old_messages_event' ) ) {
-				wp_schedule_event( time(), 'daily', 'delete_old_messages_event' );
-			}
-		}
+			// Only here is the PREVIOUSLY stored version still known (see Gibberish_Notice).
+			Gibberish_Notice::remember_upgrade( $current_version );
 
-		/** Activation of the plugin */
-		public function activate(){
+			// The starting point of the standing time behind the review request. Writes
+			// only if absent, so an existing installation starts counting from this
+			// upgrade — the plugin never knew the real date and must not invent one.
+			Review_Request::remember_install_date();
+
 			//Create tables to save messages
 			global $wpdb;
 			//Table for message with standard metainformation
-			$table_name_mail = $wpdb->prefix.'recaptcha_gdpr_message_rgm';
+			$table_name_mail = $wpdb->prefix . 'recaptcha_gdpr_message_rgm';
 			//Table for details for flexible amount of information
-			$table_name_details = $wpdb->prefix.'recaptcha_gdpr_details_rgd';
+			$table_name_details = $wpdb->prefix . 'recaptcha_gdpr_details_rgd';
 			//Table for the spam-check-stamps
-			$table_name_stamp = $wpdb->prefix.'recaptcha_gdpr_stamp_rgs';
+			$table_name_stamp = $wpdb->prefix . 'recaptcha_gdpr_stamp_rgs';
 
-			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_mail ) );
 			//Check whether the table exists already
-			if ( ! $wpdb->get_var( $query ) == $table_name_mail ) {
+			if ( $table_exists !== $table_name_mail ) {
 
-				$results = $wpdb->query( "
-					CREATE TABLE ".$table_name_mail." (
-					rgm_id INT AUTO_INCREMENT NOT NULL
-					, rgm_type INT
-					, rgm_date DATETIME
-					, rgm_title VARCHAR(21844)
-					, rgm_ip VARCHAR(255)
-					, rgm_site VARCHAR(21844)
-					, rgm_ajax INT
-					, rgm_action VARCHAR(500)
-					, rgm_pattern VARCHAR(1000)
-					, PRIMARY KEY (rgm_id)
-					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-				");
-
-			}
-			
-			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_details ) );
-			//Check whether the table exists already
-			if ( ! $wpdb->get_var( $query ) == $table_name_details ) {
-
-				$results = $wpdb->query( "
-					CREATE TABLE ".$table_name_details." (
-					rgd_id INT AUTO_INCREMENT NOT NULL
-					, rgm_id INT
-					, rgd_original_attribute VARCHAR(21844)
-					, rgd_attribute VARCHAR(21844)
-					, rgd_value VARCHAR(21844)
-					, rgm_posted INT
-					, PRIMARY KEY (rgd_id)
-					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-				");
-
-			}
-			
-			$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_stamp ) );
-			//Check whether the table exists already
-			if ( ! $wpdb->get_var( $query ) == $table_name_stamp ) {
-
-				$results = $wpdb->query( "
-					CREATE TABLE ".$table_name_stamp." (
-					rgs_id INT AUTO_INCREMENT NOT NULL
-					, rgs_ip VARCHAR(255)
-					, rgs_stamp VARCHAR(255)
-					, rgs_time DATETIME
-					, PRIMARY KEY (rgs_id)
-					) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-				");
+				// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$results = $wpdb->query(
+					'
+						CREATE TABLE ' . $table_name_mail . ' (
+						rgm_id INT AUTO_INCREMENT NOT NULL
+						, rgm_type INT
+						, rgm_date DATETIME
+						, rgm_title VARCHAR(21844)
+						, rgm_ip VARCHAR(255)
+						, rgm_site VARCHAR(21844)
+						, rgm_ajax INT
+						, rgm_action VARCHAR(500)
+						, rgm_pattern VARCHAR(1000)
+						, PRIMARY KEY (rgm_id)
+						) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+					'
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
 			}
 
-			$current_version = get_option( Option::POW_VERSION );
+			$index_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"
+						SELECT COUNT(*)
+						FROM information_schema.statistics
+						WHERE table_name = %s
+						AND index_name = 'idx_rgm_type_attribute_value_date'
+					",
+					$table_name_mail
+				)
+			);
 
-			// Check the plugin version
-			//if ( $current_version && version_compare( $this->version, $current_version, '>' ) ){
-				
-				//Update tables for older versions
-				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
-				//Check whether the table exists already
-				if ( $wpdb->get_var( $query ) == $table_name_mail ) {
-					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s', 'rgm_ajax' );
-					if ( $wpdb->get_var( $query ) !== 'rgm_ajax' ) {
-						$results = $wpdb->query( "
-							ALTER TABLE " . $table_name_mail . "
+			// Create the index if it doesn't exist
+			if ( ! $index_exists ) {
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$wpdb->query(
+					"
+						CREATE INDEX idx_rgm_type_attribute_value_date
+						ON $table_name_mail (rgm_type, rgm_date)
+					"
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_details ) );
+			//Check whether the table exists already
+			if ( $table_exists !== $table_name_details ) {
+
+				// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$results = $wpdb->query(
+					'
+						CREATE TABLE ' . $table_name_details . ' (
+						rgd_id INT AUTO_INCREMENT NOT NULL
+						, rgm_id INT
+						, rgd_original_attribute VARCHAR(21844)
+						, rgd_attribute VARCHAR(21844)
+						, rgd_value VARCHAR(21844)
+						, rgm_posted INT
+						, PRIMARY KEY (rgd_id)
+						) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+					'
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+			}
+
+			$index_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"
+						SELECT COUNT(*)
+						FROM information_schema.statistics
+						WHERE table_name = %s
+						AND index_name = 'idx_rgd_attribute_value'
+					",
+					$table_name_details
+				)
+			);
+
+			// Create the index if it doesn't exist
+			if ( ! $index_exists ) {
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$wpdb->query(
+					"
+						CREATE INDEX idx_rgd_attribute_value
+						ON $table_name_details (rgd_attribute(255), rgd_value(255));
+					"
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+
+			$index_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"
+						SELECT COUNT(*)
+						FROM information_schema.statistics
+						WHERE table_name = %s
+						AND index_name = 'idx_rgd_rgm_id'
+					",
+					$table_name_details
+				)
+			);
+
+			// Create the index if it doesn't exist
+			if ( ! $index_exists ) {
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$wpdb->query(
+					"
+						CREATE INDEX idx_rgd_rgm_id
+						ON $table_name_details (rgm_id);
+					"
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_stamp ) );
+			//Check whether the table exists already
+			if ( $table_exists !== $table_name_stamp ) {
+
+				// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$results = $wpdb->query(
+					'
+						CREATE TABLE ' . $table_name_stamp . ' (
+						rgs_id INT AUTO_INCREMENT NOT NULL
+						, rgs_ip VARCHAR(255)
+						, rgs_stamp VARCHAR(255)
+						, rgs_time DATETIME
+						, rgs_uses INT UNSIGNED NOT NULL DEFAULT 0
+						, PRIMARY KEY (rgs_id)
+						, UNIQUE KEY idx_rgs_stamp (rgs_stamp(191))
+						) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+					'
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+			}
+
+			//Update tables for older versions
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_mail ) );
+			//Check whether the table exists already
+			if ( $table_exists === $table_name_mail ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$column_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s', 'rgm_ajax' ) );
+				if ( 'rgm_ajax' !== $column_exists ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$results = $wpdb->query(
+						'
+							ALTER TABLE ' . $table_name_mail . '
 							ADD COLUMN rgm_ajax INT,
 							ADD COLUMN rgm_action VARCHAR(500);
-						");
-					}
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				}
+			}
 
-				//Update tables for older versions
-				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_details ) );
-				//Check whether the table exists already
-				if ( $wpdb->get_var( $query ) == $table_name_details ) {
-					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_details . ' LIKE %s','rgm_posted' );
-					if ( $wpdb->get_var( $query ) !== 'rgm_posted' ) {
-						$results = $wpdb->query( "
-							ALTER TABLE " . $table_name_details . "
+			//Update tables for older versions
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_details ) );
+			//Check whether the table exists already
+			if ( $table_exists === $table_name_details ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$column_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_details . ' LIKE %s', 'rgm_posted' ) );
+				if ( 'rgm_posted' !== $column_exists ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$results = $wpdb->query(
+						'
+							ALTER TABLE ' . $table_name_details . '
 							ADD COLUMN rgm_posted INT;
-						");
-					}
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				}
-				$query = $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name_mail ) );
-				//Check whether the table exists already
-				if ( $wpdb->get_var( $query ) == $table_name_mail ) {
-					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s','rgm_pattern' );
-					if ( $wpdb->get_var( $query ) !== 'rgm_pattern' ) {
-						$results = $wpdb->query( "
-							ALTER TABLE " . $table_name_mail . "
+			}
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_mail ) );
+			//Check whether the table exists already
+			if ( $table_exists === $table_name_mail ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$column_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s', 'rgm_pattern' ) );
+				if ( 'rgm_pattern' !== $column_exists ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$results = $wpdb->query(
+						'
+							ALTER TABLE ' . $table_name_mail . '
 							ADD COLUMN rgm_pattern VARCHAR(1000);
-						");
-					}
-					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s','rgm_ip' );
-					if ( $wpdb->get_var( $query ) !== 'rgm_ip' ) {
-						$results = $wpdb->query( "
-							ALTER TABLE " . $table_name_mail . "
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				}
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$column_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s', 'rgm_ip' ) );
+				if ( 'rgm_ip' !== $column_exists ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$results = $wpdb->query(
+						'
+							ALTER TABLE ' . $table_name_mail . '
 							ADD COLUMN rgm_ip VARCHAR(255);
-						");
-					}
-					$query = $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s','rgm_site' );
-					if ( $wpdb->get_var( $query ) !== 'rgm_site' ) {
-						$results = $wpdb->query( "
-							ALTER TABLE " . $table_name_mail . "
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				}
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$column_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_mail . ' LIKE %s', 'rgm_site' ) );
+				if ( 'rgm_site' !== $column_exists ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$results = $wpdb->query(
+						'
+							ALTER TABLE ' . $table_name_mail . '
 							ADD COLUMN rgm_site VARCHAR(21844);
-						");
-					}
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				}
+			}
+
+			//Update tables for older versions
+			$table_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_name_stamp ) );
+			//Check whether the table exists already
+			if ( $table_exists === $table_name_stamp ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+				$column_exists = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_stamp . ' LIKE %s', 'rgs_uses' ) );
+				if ( 'rgs_uses' !== $column_exists ) {
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$results = $wpdb->query(
+						'
+							ALTER TABLE ' . $table_name_stamp . '
+							ADD COLUMN rgs_uses INT UNSIGNED NOT NULL DEFAULT 0;
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				}
 
-			//}
-			
-			if ( ! $current_version || version_compare( $this->version, $current_version, '>' ) ){
-				update_option( Option::POW_VERSION, $this->version );
+				// rgs_stamp must be wide enough for the LONGEST token format, or
+				// `INSERT IGNORE` (check_stamp()) silently TRUNCATES instead of failing:
+				// affected rows would be 1, the storage confirmation would find its row,
+				// and consume_token_row() would then look for the full token and never
+				// match it — the token path dead, every submission quietly riding the IP
+				// fallback. Both new alarms are blind to that shape, which is why the
+				// column width is checked here instead: one-time, idempotent, and it can
+				// only ever widen. (This repo has created the column as VARCHAR(255) since
+				// 4.1.2; an installation older than that is the case this covers.)
+				$stamp_column = $wpdb->get_row(
+					// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$wpdb->prepare( 'SHOW COLUMNS FROM ' . $table_name_stamp . ' LIKE %s', 'rgs_stamp' )
+				);
+				if ( $stamp_column && isset( $stamp_column->Type ) // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- MySQL's own column name in SHOW COLUMNS output.
+					&& preg_match( '/varchar\((\d+)\)/i', (string) $stamp_column->Type, $width ) // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- see above.
+					&& (int) $width[1] < 255
+				) {
+					// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$wpdb->query( 'ALTER TABLE ' . $table_name_stamp . ' MODIFY rgs_stamp VARCHAR(255)' );
+				}
+
+				// AP3: UNIQUE index on rgs_stamp. The uniqueness (not just lookup speed)
+				// is security-relevant: check_stamp() inserts with INSERT IGNORE, and
+				// only the unique key makes N concurrent solves of the SAME token
+				// collapse into a single row — a SELECT-then-INSERT guard alone is racy
+				// and would let one solved PoW spawn N rows × TOKEN_MAX_USES budget.
+				// Prefix length (191) because rgs_stamp is VARCHAR(255)/utf8mb4
+				// (4 bytes/char) and a full-column index would exceed the 767-byte
+				// key-length cap on older MySQL row formats; 191 chars covers both the
+				// 92-char token and the 64-char legacy stamp in full, so the prefix is
+				// effectively exact.
+				$index_state = $wpdb->get_row(
+					$wpdb->prepare(
+						'
+							SELECT COUNT(*) AS idx_count, MIN(non_unique) AS non_unique
+							FROM information_schema.statistics
+							WHERE table_schema = DATABASE()
+							AND table_name = %s
+							AND index_name = %s
+						',
+						$table_name_stamp,
+						'idx_rgs_stamp'
+					)
+				);
+
+				$index_exists = $index_state && (int) $index_state->idx_count > 0;
+
+				// A pre-release draft of this migration created the index without
+				// UNIQUE — rebuild it in that case.
+				if ( $index_exists && 1 === (int) $index_state->non_unique ) {
+					$wpdb->query( 'DROP INDEX idx_rgs_stamp ON ' . $table_name_stamp ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$index_exists = false;
+				}
+
+				if ( ! $index_exists ) {
+					// Deduplicate before adding the unique key: pre-AP3 check_stamp()
+					// inserted one row per solve without any duplicate guard, so
+					// identical legacy stamps (same IP + same time bucket) may exist.
+					// Keep the oldest row per stamp value.
+					// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix, not user input; identifiers cannot be placeholders.
+					$wpdb->query(
+						'
+							DELETE t1 FROM ' . $table_name_stamp . ' t1
+							JOIN ' . $table_name_stamp . ' t2
+							ON t1.rgs_stamp = t2.rgs_stamp
+							AND t1.rgs_id > t2.rgs_id
+						'
+					);
+					$wpdb->query(
+						'
+							CREATE UNIQUE INDEX idx_rgs_stamp
+							ON ' . $table_name_stamp . ' (rgs_stamp(191));
+						'
+					);
+					// phpcs:enable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				}
 			}
 
-		}
+			// Seed options that were introduced AFTER the install-time seeding in
+			// Settings_Menu::prepare_options() (which only runs once, gated by
+			// POW_INSTALLED). Without this, upgraded installs never get the new
+			// option rows: the runtime works via get_option() code defaults, but the
+			// settings page renders the missing option as off/empty — and saving the
+			// page would then persist that displayed value, silently flipping the
+			// real behaviour. add_option() is a no-op if the row already exists, so
+			// explicit admin choices are never overwritten.
+			add_option( Option::POW_TRUSTED_PROXIES, '' );
+			// Seeded explicitly with false: a missing row must never read as "on" for
+			// an option that widens which forwarding headers are believed.
+			add_option( Option::POW_TRUST_PRIVATE_PROXY, false );
+			add_option( Option::POW_MAX_USES, 10 );
+			add_option( Option::POW_UNDER_ATTACK_MODE, true );
+			add_option( Option::POW_UNDER_ATTACK_QUARANTINE, false );
+			add_option( Option::POW_CREDENTIAL_FIELDS, '' );
+			// Both AI-agent switches: a missing row must never read as "on".
+			add_option( Option::POW_ABILITIES_WRITE, false );
+			add_option( Option::POW_ABILITIES_UNSAFE, false );
+			add_option( Option::POW_ABILITIES_READ_SUBMISSIONS, false );
 
-		/** Deactivation of the plugin */
-		public function deactivate(){
-			// Unschedule the event and remove the hooks
-			wp_clear_scheduled_hook( 'delete_old_messages_event' );
-			remove_action('delete_old_messages_event', [ $this, 'delete_old_messages' ], 10);
-		}
-
-		/** On activation go to settings menu*/
-		public function activated( string $plugin ){
-			/** On activation */
-			if ( $plugin === plugin_basename( __FILE__ ) ) {
-				$admin_Url = admin_url('options-general.php' . Option::PAGE_QUERY);
-				exit( wp_redirect( $admin_Url ) );
+			if ( $is_fresh_install ) {
+				// Brand-new tables: there is no legacy cleartext credential to redact,
+				// so short-circuit the migration instead of letting it walk (and query)
+				// an empty table on the next loads.
+				Credential_Cleanup::mark_done_fresh_install();
+				Risk_Enforcement::mark_migrated_fresh_install(); // Nothing to preserve.
 			}
+
+			update_option( Option::POW_VERSION, $this->version );
+
+			// Drop stale OPcode-cache entries for the plugin's own PHP files after an
+			// upgrade. Belt-and-suspenders: WordPress core already invalidates updated
+			// files (>=6.2), but on hosts with opcache.validate_timestamps=0, a separate
+			// PHP-FPM pool, or an update applied via WP-CLI, long-lived workers can keep
+			// executing the OLD bytecode while the new DB schema is already in place —
+			// which is exactly what produces the "duplicate rgs_stamp / everything
+			// flagged as spam" mismatch this release addresses. Honest limitation: this
+			// only helps once the NEW code is what runs activate(); a fully stale worker
+			// that never re-reads this file needs an OPcache flush / FPM restart (see
+			// readme.txt Upgrade Notice).
+			Opcache::invalidate_plugin_files();
 		}
 
+		// DELIBERATELY OUTSIDE the version gate above. That gate fires only when
+		// RCM_Main::VERSION exceeds the stored POW_VERSION, i.e. once per release
+		// and in a single request — useless for a migration that has to walk a table
+		// of unknown size, and dead on installs where it already fired. Called on
+		// every load instead, the cleanup keeps its own ledger, does a time-budgeted
+		// slice per request, and costs one cached get_option() once finished. It
+		// therefore needs no version bump to reach existing installs.
+		Credential_Cleanup::maybe_run();
+
+		// One-off repair of rule textareas an older version stored HTML-encoded
+		// (`=&gt;`, `&amp;`). Outside the gate for the same reasons as the migration
+		// below, and BEFORE it, because that migration reads one of these options.
+		Text_Option_Value::maybe_repair();
+
+		// DELIBERATELY OUTSIDE the version gate too, and for the same reason plus one
+		// more: this migration has to reach installations whose gate has ALREADY
+		// fired (they would otherwise keep their blocklist mixed into the pattern
+		// option forever), and a version-gated migration cannot be exercised in a dev
+		// container at all, because its stored version is already current. Guarded by
+		// its own done flag, so a completed migration costs one cached get_option().
+		Blocked_Values_Migration::maybe_run();
+		// Same placement, same reason: the WooCommerce cart lines earlier versions seeded
+		// leave the scope once (Scope_Sync never removes a default by itself).
+		Cart_Seed_Removal::maybe_run();
+		// Same placement: the WS Form namespace wildcard becomes its submit endpoint once.
+		Ws_Form_Route_Narrowing::maybe_run();
+		// Same placement, same reason; also must run before admin_init (Scope_Sync).
+		Risk_Enforcement::maybe_migrate();
 	}
 
-	$start_register = RCM_Main::getInstance();
+	/** Deactivation of the plugin */
+	public function deactivate() {
+		$this->instance_message_cleanup->deactivate();
+	}
 
-	register_activation_hook( __FILE__, [ $start_register, 'activate' ] );
-	register_deactivation_hook( __FILE__, [ $start_register, 'deactivate' ] );
+	/** On activation go to settings menu*/
+	public function activated( string $plugin ) {
+		/** On activation */
+		if ( plugin_basename( __FILE__ ) === $plugin ) {
+			$admin_url = admin_url( 'options-general.php' . Option::PAGE_QUERY );
+			wp_safe_redirect( $admin_url );
+			exit;
+		}
+	}
+}
+
+	$gdpr_pow_start_register = RCM_Main::get_instance();
+
+	register_activation_hook( __FILE__, array( $gdpr_pow_start_register, 'activate' ) );
+	register_deactivation_hook( __FILE__, array( $gdpr_pow_start_register, 'deactivate' ) );
 
 ?>

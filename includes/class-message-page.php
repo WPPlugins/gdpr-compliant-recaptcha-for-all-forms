@@ -1,1418 +1,595 @@
-<?php 
+<?php
 
 namespace VENDOR\RECAPTCHA_GDPR_COMPLIANT;
 
-defined( 'ABSPATH' ) or die( 'Are you ok?' );
+defined( 'ABSPATH' ) || die( 'Are you ok?' );
+
+// Detail-Doku (Methodenebene): handbuch/messages.md.
+// Index/Absprungstelle: HANDBUCH.md — dort steht nur EINE Zeile je Klasse.
+// Aenderst du das Verhalten hier, gehoert die Beschreibung in die Bereichsdatei oben,
+// nicht in den Index.
 
 /**
  * Class Message_Page: Reflects the module for the administration of messages
  */
 
-class Message_Page
-{
-    /** Holding the instance of this class */
-    public static $instance;
-
-    private $listed_actions = null;
-    private $listed_patterns = null;
-    private $whitelisted_actions = null;
-    private $whitelisted_sites = null;
-    private $whitelisted_ips = null;
-    private $explicit_mode = null;
-
-    /** Get an instance of the class
-     * 
-     */
-    public static function getInstance()
-    {
-        require_once dirname( __FILE__ ) . '/class-option.php';
-
-        if ( ! self::$instance instanceof self ) {
-            self::$instance = new self();
-        }
-
-        return self::$instance;
-    }
-
-    /** Constructor of the class
-     */
-    public function __construct()
-    {
-        add_action( 'init', [ $this, 'run' ] );
-        add_action( 'wp_ajax_render_messages', [ $this, 'render_messages' ] );
-        add_action( 'wp_ajax_render_message', [ $this, 'render_message' ] );
-        add_action( 'wp_ajax_change_message_type', [ $this, 'change_message_type' ] );
-        add_action( 'wp_ajax_delete_message', [ $this, 'delete_message' ] );
-        add_action( 'wp_ajax_save_whitelist_parameter', [ $this, 'save_whitelist_parameter_callback' ] );
-        add_action( 'wp_ajax_save_list_parameter', [ $this, 'save_list_parameter_callback' ] );
-        add_action( 'wp_ajax_save_pattern', [ $this, 'save_pattern_callback' ] );
-    }
-
-
-    /** Wenn the plugin is run
-     */
-    public function run()
-    {
-        add_action( 'admin_init', [ $this, 'admin_init'] );
-        add_action( 'admin_menu', [ $this, 'admin_menu'] );
-    }
-
-    /** Initialize the admin area*/
-    public function admin_init(){
-        //Registers the stly for the message_page but don't enqueue it yet
-        wp_register_style( 'messagePageStyle', plugins_url( '/css/style_message_page.css', __DIR__ ), [], '1.0.0' );
-    }
-
-    /** Add the admin menu for messages
-     *
-     */
-    public function admin_menu()
-    {
-        $main_menu_entry = __( 'ReCaptcha GDPR Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
-        $messages_menu_entry = __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
-        $spam_menu_entry = __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' );
-        $trash_menu_entry = __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' );
-        $analyse_menu_entry = __( 'Analytic Box', 'gdpr-compliant-recaptcha-for-all-forms' );
-
-        $messages_count = Option::get_rows( '' , 1 );
-        $spam_count = Option::get_rows( '' , 2 );
-        $trash_count = Option::get_rows( '' , 3 );
-        $analyse_count = Option::get_rows( '' , 4 );
-        $overall_count = $messages_count + $spam_count + $trash_count;
-
-        function entry_counter( $counter ){
-            return '<span class="update-plugins count-' . $counter . '"><span class="plugin-count">' . $counter . '</span></span>';
-        }
-
-        $page = add_menu_page(
-            $main_menu_entry,
-            $main_menu_entry . entry_counter( $overall_count ),
-            'edit_pages',
-            Option::PREFIX . 'messages',
-            [ $this, 'message_page' ],
-            'dashicons-email-alt2',
-            get_option( Option::POW_MENU_POSITION ) ? get_option( Option::POW_MENU_POSITION ) : 0
-        );
-        add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
-
-        $page = add_submenu_page(
-            Option::PREFIX . 'messages',
-            $messages_menu_entry,
-            $messages_menu_entry . entry_counter( $messages_count ),
-            'edit_pages',
-            Option::PREFIX . 'messages',
-            [$this, 'message_page']
-        );
-        add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
-
-        $page = add_submenu_page(
-            Option::PREFIX . 'messages',
-            $spam_menu_entry,
-            $spam_menu_entry . entry_counter( $spam_count ),
-            'edit_pages',
-            Option::PREFIX . 'spam',
-            [$this, 'spam_page']
-        );
-        add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles'] );
-
-        $page = add_submenu_page(
-            Option::PREFIX . 'messages',
-            $trash_menu_entry,
-            $trash_menu_entry . entry_counter( $trash_count ),
-            'edit_pages',
-            Option::PREFIX . 'trash',
-            [ $this, 'trash_page' ]
-        );
-        add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles' ] );
-
-        $page = add_submenu_page(
-            Option::PREFIX . 'messages',
-            $analyse_menu_entry,
-            $analyse_menu_entry . entry_counter( $analyse_count ),
-            'edit_pages',
-            Option::PREFIX . 'analyse',
-            [ $this, 'analyse_page' ]
-        );
-        add_action( "admin_print_styles-{$page}", [ $this, 'message_page_styles' ] );
-    }
-
-    /**Add style only for message page */
-    function message_page_styles() {
-        wp_enqueue_style( 'messagePageStyle' );
-    }
-
-    /*Initialize message_page*/
-    public function message_page() {
-        $this->render_message_page( 1 );
-    }
-
-    /*Initialize spam_page*/
-    public function spam_page() {
-        $this->render_message_page( 2 );
-    }
-
-    /*Initialize trash_page*/
-    public function trash_page() {
-        $this->render_message_page( 3 );
-    }
-
-    /*Initialize analyse_page*/
-    public function analyse_page() {
-        $this->render_message_page( 4 );
-    }
-
-    /** Add the page for saved messages */
-    public function render_message_page( $messageType ) {
-        $this->explicit_mode = get_option( Option::POW_EXPLICIT_MODE );
-        $titles = [
-            1 => __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            2 => __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
-            4 => __( 'Analytic Box', 'gdpr-compliant-recaptcha-for-all-forms' ),
-        ];
-        $search = null;
-        if ( array_key_exists( 'search', $_POST ) )
-            $search = filter_var( $_POST[ 'search' ], FILTER_UNSAFE_RAW );
-        $rows = Option::get_rows( $search , $messageType );
-        $this->show_evaluation_request( $messageType, $rows );
-        ?>
-        <h1><?php echo( $titles[ $messageType ] ); ?></h1>
-        <div class="centered-spinner" hidden>
-                <center>
-                    <strong>Loading... </strong><br><br>
-                    <img src="/wp-includes/js/tinymce/skins/lightgray/img/loader.gif" alt="Description of the image">
-                </center>
-        </div>
-        <?php
-        if( $messageType == 4 ){
-            ?>
-            <div class="filter">
-                <div class="filter_head">
-                    <label>    
-                    <h3>Filters</h3>
-                    Show messages that are already in scope of specific rules</label>
-                </div><br>
-                <div class="filter_checkboxes">
-            <?php
-            if( $this->explicit_mode ){
-            ?>
-                <label class="item2">
-                    <input type="checkbox" id="listedActions" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Explicit actions %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>⚙️✔️</b></label>' ) ); ?>
-                </label>
-                <label class="item3">
-                    <input type="checkbox" id="listedPatterns" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Explicit patterns %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>🔍✔️</b></label>' ) ); ?>
-                </label>
-                <label class="item4">
-                    <input type="checkbox" id="whitelistedSites" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Whitelisted sites %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>📄</b></label>' ) ); ?>
-                </label>
-                <label class="item5">
-                    <input type="checkbox" id="whitelistedIPs" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Whitelisted IPs %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>🌐</b></label>' ) ); ?>
-                </label>
-            <?php
-            }else{
-                ?>
-                <label>
-                    <input type="checkbox" id="whitelistedActions" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Whitelisted actions %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>🚫</b></label>' ) ); ?>
-                </label>
-                <label>
-                    <input type="checkbox" id="whitelistedSites" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Whitelisted sites %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>📄</b></label>' ) ); ?>
-                </label>
-                <label>
-                    <input type="checkbox" id="whitelistedIPs" onchange="messageSearch(1);"> <?php echo( sprintf( __( "Whitelisted IPs %s" , 'gdpr-compliant-recaptcha-for-all-forms' ),'<label style="font-size: 30px;"><b>🌐</b></label>' ) ); ?>
-                </label>
-            <?php
-            }
-        ?>
-        <br>
-        </div></div><br>
-        <?php
-        }
-        ?>
-        <div class="action_bar">
-            <?php $this->get_action_bar( $messageType ); ?>
-        </div>
-        <div class = "paginator"></div>
-        <br><div id="results"></div><br>
-        <div class = "paginator"></div>
-        <script type="text/javascript">
-
-            function showSpinner() {
-                var spinner = document.querySelector('.centered-spinner');
-                spinner.removeAttribute('hidden'); // Remove the hidden attribute
-            }
-
-            function hideSpinner() {
-                var spinner = document.querySelector('.centered-spinner');
-                spinner.setAttribute('hidden', true); // Set the hidden attribute
-            }
-
-            function showAlert(message) {
-                        var alertDiv = document.createElement('div');
-                        alertDiv.className = 'centered-alert';
-                        alertDiv.textContent = message;
-
-                        document.body.appendChild(alertDiv);
-
-                        setTimeout(function () {
-                            document.body.removeChild(alertDiv);
-                        }, 5000); // Adjust the timeout value as needed
-            }
-
-            function showSuccess(message) {
-                        var alertDiv = document.createElement('div');
-                        alertDiv.className = 'centered-success';
-                        alertDiv.textContent = message;
-
-                        document.body.appendChild(alertDiv);
-
-                        setTimeout(function () {
-                            document.body.removeChild(alertDiv);
-                        }, 5000); // Adjust the timeout value as needed
-            }
-
-            document.addEventListener('DOMContentLoaded', function () {
-                messageSearch(1);
-                document.querySelector('.messageSearch').addEventListener('keyup', function() {
-                    messageSearch(1);
-                });
-                document.querySelector('.check_messages').addEventListener('click', function() {
-                    var checkboxes = document.querySelectorAll('.check_message');
-                    for (var i = 0; i < checkboxes.length; i++) {
-                        checkboxes[i].checked = this.checked;
-                    }
-                });
-            });
-
-            function messageSearch( page ) {
-                var search = document.querySelector('.messageSearch').value;
-                var listedActions = document.querySelector('#listedActions') && document.querySelector('#listedActions').checked ? '&listedActions=' + document.querySelector('#listedActions').checked : '';
-                var listedPatterns = document.querySelector('#listedPatterns') && document.querySelector('#listedPatterns').checked ? '&listedPatterns=' + document.querySelector('#listedPatterns').checked : '';
-                var whitelistedActions = document.querySelector('#whitelistedActions') && document.querySelector('#whitelistedActions').checked ? '&whitelistedActions=' + document.querySelector('#whitelistedActions').checked : '';                
-                var whitelistedSites = document.querySelector('#whitelistedSites') && document.querySelector('#whitelistedSites').checked ? '&whitelistedSites=' + document.querySelector('#whitelistedSites').checked : '';
-                var whitelistedIPs = document.querySelector('#whitelistedIPs') && document.querySelector('#whitelistedIPs').checked ? '&whitelistedIPs=' + document.querySelector('#whitelistedIPs').checked : '';
-                showSpinner();
-                fetch('<?php echo( admin_url( 'admin-ajax.php' ) ); ?>', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    body: `action=render_messages&page=${page}&search=${search}&messageType=${<?php echo( esc_js( $messageType ) ); ?>}&search_nonce=${'<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) ) ); ?>'}${listedActions}${listedPatterns}${whitelistedActions}${whitelistedSites}${whitelistedIPs}`
-                })
-                .then(response => response.json())
-                .then(function(response) {
-                    if( response.success == 1 ) {
-                        document.querySelector('#results').innerHTML = response.result;
-                        document.querySelector('.paginator').innerHTML = response.paginator;
-                        var akkordeon = document.getElementsByClassName( 'akkordeonButton' );
-                        for (var x = 0; x < akkordeon.length; x++) {
-                            akkordeon[x].addEventListener( 'click', function() {
-                                this.classList.toggle( 'akkordeonButtonAktiv' );
-                                var akkordeonEinheit = this.nextElementSibling;
-                                if ( akkordeonEinheit.style.display === 'block' ) {
-                                    akkordeonEinheit.style.display = 'none';
-                                } else {
-                                    akkordeonEinheit.style.display = 'block';
-                                }
-                            });
-                            akkordeon[x].addEventListener( 'click', function() {
-                                var id = this.id.split( '_' )[ 1 ];
-                                getDetail(id);
-                            }, { once: true } );
-                        }
-                    } else {
-                        showAlert(response.error_message);
-                        location.reload();
-                    }
-                    hideSpinner();
-                });
-            }
-
-            function getDetail(id) {
-                var search = document.querySelector('.messageSearch').value;
-                showSpinner();
-                fetch('<?php echo( admin_url( 'admin-ajax.php' ) ); ?>', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded'
-                    },
-                    body: `action=render_message&messageType=${ <?php echo( esc_js( $messageType ) ); ?> }&messageID=${ id }&message_nonce=${ document.querySelector(`#messageNonce${ id }`).value }`
-                })
-                .then(response => response.json())
-                .then(function (response) {
-                    if (response.success === 1) {
-                        const elements = document.createRange().createContextualFragment(response.result);
-                        elements.querySelectorAll(".returnAttribute").forEach(function(element) {
-                            const regex = new RegExp(search, "gi");
-                            element.innerHTML = element.textContent.replace(regex, function(x) {
-                            return '<span style="background-color:yellow;">' + x + "</span>";
-                            });
-                        });
-                        document.querySelector("#messageDetails" + id).innerHTML = "";
-                        document.querySelector("#messageDetails" + id).appendChild(elements);
-                    } else {
-                        showAlert(response.error_message);
-                        location.reload();
-                    }
-                    hideSpinner();
-                });
-            }
-
-            function doDeleteAll( e ){
-                e.preventDefault();
-                var confirmed = confirm("<?php 
-                                            $currentTitle = $titles[ $messageType ];
-                                            _e( sprintf( 'You are about to delete all messages from \"%s\". Are you sure?', $currentTitle ) , 'gdpr-compliant-recaptcha-for-all-forms' ); 
-                                            ?>");
-
-                // If the user clicked "Yes", process the form
-                if (confirmed) {
-                    var search = document.querySelector('.messageSearch').value;
-                    deleteMessage( null, search );
-                }
-            }
-
-            function doMessageAction( e ){
-                e.preventDefault();
-                if ( document.querySelector('#messageAction').value !== 'bulk' ) {
-                    var search = document.querySelector('.messageSearch').value;
-                    var messageAction = document.querySelector('#messageAction').value;
-                    var form = messageAction.split('_')[0];
-                    var changeType = messageAction.split('_')[1];
-                    if (form == 'deleteForm') {
-                        deleteMessages( form, search );
-                    } else {
-                        moveMessages( changeType, form, search );
-                    }
-                }
-            }
-
-            function moveMessages( changeType, form, search ){
-
-                let check_message = document.querySelectorAll('.check_message:checked');
-
-                let messages = Array.from(check_message).map(el => {
-                    let id = el.id.split('_')[2];
-                    let formFinal = document.querySelector('#' + form + id);
-                    let serialized = Array.from(new FormData(formFinal)).map(kv => kv.join("=")).join("&");
-                    return serialized;
-                });
-
-                document.querySelectorAll('.check_messages').forEach(function(el) {
-                    el.checked = false;
-                });
-
-                if( messages.length > 0 ){
-                    changeMessageType( messages, changeType, search );
-                }
-            }
-
-            function moveMessage( e, form, messageID, changeType ){
-                e.preventDefault();
-                var search = document.querySelector('.messageSearch').value;
-                var messages = [];
-
-                const formFinal = document.querySelector('#' + form + messageID);
-                const formData = new FormData(formFinal);
-                let serialized = "";
-                for (const [key, value] of formData.entries()) {
-                    serialized += key + "=" + value + "&";
-                }
-                serialized = serialized.slice(0, -1);
-
-                messages.push( serialized );
-                changeMessageType( messages, changeType, search );
-            }
-
-            function changeMessageType( messages, changeType, search ) {
-
-                if (document.readyState === 'complete') {
-                    var xhr = new XMLHttpRequest();
-                    xhr.open('POST', '<?php echo( admin_url( 'admin-ajax.php' ) ); ?>', true);
-                    xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-                    
-                    xhr.onreadystatechange = function() {
-                        if (this.readyState === XMLHttpRequest.DONE && this.status === 200) {
-                            var response = JSON.parse(this.responseText);
-                            if (response.success === 1) {
-                                document.querySelector('#results').innerHTML = response.result;
-                                document.querySelector('.paginator').innerHTML = response.paginator;
-                                var akkordeon = document.getElementsByClassName('akkordeonButton');
-                                for (var x = 0; x < akkordeon.length; x++) {
-                                    akkordeon[x].addEventListener('click', function() {
-                                        this.classList.toggle('akkordeonButtonAktiv');
-                                        var akkordeonEinheit = this.nextElementSibling;
-                                        if (akkordeonEinheit.style.display === 'block') {
-                                        akkordeonEinheit.style.display = 'none';
-                                        } else {
-                                        akkordeonEinheit.style.display = 'block';
-                                        }
-                                    });
-                                    akkordeon[x].addEventListener('click', function() {
-                                        var id = this.id.split('_')[1];
-                                        getDetail(id);
-                                    }, { once: true });
-                                }
-                                showSuccess("<?php _e( 'Message moved successfully!', 'gdpr-compliant-recaptcha-for-all-forms' ) ?> ");
-                            } else {
-                                showAlert(response.error_message);
-                            }
-                            hideSpinner();
-                        }
-                    };
-                    var listedActions = document.querySelector('#listedActions') && document.querySelector('#listedActions').checked ? '&listedActions=' + document.querySelector('#listedActions').checked : '';
-                    var listedPatterns = document.querySelector('#listedPatterns') && document.querySelector('#listedPatterns').checked ? '&listedPatterns=' + document.querySelector('#listedPatterns').checked : '';
-                    var whitelistedActions = document.querySelector('#whitelistedActions') && document.querySelector('#whitelistedActions').checked ? '&whitelistedActions=' + document.querySelector('#whitelistedActions').checked : '';                
-                    var whitelistedSites = document.querySelector('#whitelistedSites') && document.querySelector('#whitelistedSites').checked ? '&whitelistedSites=' + document.querySelector('#whitelistedSites').checked : '';
-                    var whitelistedIPs = document.querySelector('#whitelistedIPs') && document.querySelector('#whitelistedIPs').checked ? '&whitelistedIPs=' + document.querySelector('#whitelistedIPs').checked : '';
-                    showSpinner();
-                    xhr.send(
-                        "action=change_message_type" +
-                        "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
-                        "&changeType=" + changeType +
-                        "&messages=" + encodeURIComponent(JSON.stringify(messages)) +
-                        "&search=" + search +
-                        "&search_nonce=<?php echo( wp_create_nonce( 'render-messages_'.esc_js( $messageType ) ) ); ?>" +
-                        listedActions +
-                        listedPatterns +
-                        whitelistedActions +
-                        whitelistedSites +
-                        whitelistedIPs
-                    );
-                }
-
-            }
-
-            function deleteMessages( form, search ){
-
-                let check_message = document.querySelectorAll('.check_message:checked');
-
-                let messages = Array.from(check_message).map(el => {
-                    let id = el.id.split('_')[2];
-                    let formFinal = document.querySelector('#' + form + id);
-                    let serialized = Array.from(new FormData(formFinal)).map(kv => kv.join("=")).join("&");
-                    return serialized;
-                });
-
-                document.querySelectorAll('.check_messages').forEach(function(el) {
-                    el.checked = false;
-                });
-                
-                if( messages.length > 0 ){
-                    deleteMessage( messages, search );
-                }
-            }
-
-            function deleteSingleMessage( e, form, messageID ){
-                e.preventDefault();
-                var search = document.querySelector('.messageSearch').value;
-                var messages = [];
-
-
-                const formFinal = document.querySelector('#' + form + messageID);
-                const formData = new FormData(formFinal);
-                let serialized = "";
-                for (const [key, value] of formData.entries()) {
-                    serialized += key + "=" + value + "&";
-                }
-                serialized = serialized.slice(0, -1);
-
-                messages.push( serialized );
-
-                deleteMessage( messages, search );
-            }
-
-            function deleteMessage( messages, search ) {
-
-                if (document.readyState === 'complete') {
-                    var xhr = new XMLHttpRequest();
-                    xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>');
-                    xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-
-                    xhr.onload = function() {
-                        if (xhr.status === 200) {
-                            var response = JSON.parse(xhr.responseText);
-                            if (response.success == 1) {
-                                document.querySelector("#results").innerHTML = response.result;
-                                document.querySelector(".paginator").innerHTML = response.paginator;
-
-                                var akkordeon = document.getElementsByClassName("akkordeonButton");
-                                for (var i = 0; i < akkordeon.length; i++) {
-                                akkordeon[i].addEventListener("click", function() {
-                                    this.classList.toggle("akkordeonButtonAktiv");
-                                    var akkordeonEinheit = this.nextElementSibling;
-                                    if (akkordeonEinheit.style.display === "block") {
-                                    akkordeonEinheit.style.display = "none";
-                                    } else {
-                                    akkordeonEinheit.style.display = "block";
-                                    }
-                                });
-                                akkordeon[i].addEventListener("click", function() {
-                                    var id = this.id.split("_")[1];
-                                    getDetail(id);
-                                }, { once: true });
-                                }
-                                showSuccess("<?php _e( 'Message deleted successfully!', 'gdpr-compliant-recaptcha-for-all-forms' ) ?> ");
-                            } else {
-                                showAlert(response.error_message);
-                            }
-                        }
-                        hideSpinner();
-                    };
-                    var listedActions = document.querySelector('#listedActions') && document.querySelector('#listedActions').checked ? '&listedActions=' + document.querySelector('#listedActions').checked : '';
-                    var listedPatterns = document.querySelector('#listedPatterns') && document.querySelector('#listedPatterns').checked ? '&listedPatterns=' + document.querySelector('#listedPatterns').checked : '';
-                    var whitelistedActions = document.querySelector('#whitelistedActions') && document.querySelector('#whitelistedActions').checked ? '&whitelistedActions=' + document.querySelector('#whitelistedActions').checked : '';                
-                    var whitelistedSites = document.querySelector('#whitelistedSites') && document.querySelector('#whitelistedSites').checked ? '&whitelistedSites=' + document.querySelector('#whitelistedSites').checked : '';
-                    var whitelistedIPs = document.querySelector('#whitelistedIPs') && document.querySelector('#whitelistedIPs').checked ? '&whitelistedIPs=' + document.querySelector('#whitelistedIPs').checked : '';
-                    showSpinner();
-                    xhr.send(
-                        "action=delete_message" +
-                        "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
-                        "&messages=" + encodeURIComponent(JSON.stringify(messages)) +
-                        "&search=" + search +
-                        "&search_nonce=<?php echo( wp_create_nonce( "render-messages_".esc_js( $messageType ) )); ?>" +
-                        listedActions +
-                        listedPatterns +
-                        whitelistedActions +
-                        whitelistedSites +
-                        whitelistedIPs
-                    );
-                }
-
-            }
-
-            function saveListParameter(e, listKey, buttonId) {
-                e.preventDefault();
-                var xhr = new XMLHttpRequest();
-                xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>', true);
-                xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-
-                xhr.onload = function() {
-                    if (xhr.status === 200) {
-                        var response = JSON.parse(xhr.responseText);
-                        if (response.success == 1) {
-                            document.getElementById(buttonId).style.display = "none";
-                            showSuccess(response.data.message);
-                        } else {
-                            showAlert(response.error_message);
-                        }
-                    }
-                    hideSpinner();
-                };
-                showSpinner()
-                xhr.send(
-                    "action=save_list_parameter" +
-                    "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
-                    "&listKey=" + listKey +
-                    "&security_nonce=<?php echo( wp_create_nonce( "save_list_nonce_" . esc_js( $messageType ) )); ?>"
-                );
-            }
-
-            function saveWhitelistParameter(e, whitelistKey, buttonId) {
-                e.preventDefault();
-                if (document.readyState === 'complete') {
-                    var xhr = new XMLHttpRequest();
-                    xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>');
-                    xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-
-                    xhr.onload = function() {
-                        if (xhr.status === 200) {
-                            var response = JSON.parse(xhr.responseText);
-                            if (response.success == 1) {
-                                document.querySelector("#results").innerHTML = response.result;
-                                document.querySelector(".paginator").innerHTML = response.paginator;
-
-                                var akkordeon = document.getElementsByClassName("akkordeonButton");
-                                for (var i = 0; i < akkordeon.length; i++) {
-                                    akkordeon[i].addEventListener("click", function() {
-                                        this.classList.toggle("akkordeonButtonAktiv");
-                                        var akkordeonEinheit = this.nextElementSibling;
-                                        if (akkordeonEinheit.style.display === "block") {
-                                        akkordeonEinheit.style.display = "none";
-                                        } else {
-                                        akkordeonEinheit.style.display = "block";
-                                        }
-                                    });
-                                    akkordeon[i].addEventListener("click", function() {
-                                        var id = this.id.split("_")[1];
-                                        getDetail(id);
-                                    }, { once: true });
-                                }
-                                showSuccess("<?php _e( 'Whitelisting successfully!', 'gdpr-compliant-recaptcha-for-all-forms' ) ?> ");
-                            } else {
-                                showAlert(response.error_message);
-                            }
-                        }
-                        hideSpinner();
-                    };
-                    var listedActions = document.querySelector('#listedActions') && document.querySelector('#listedActions').checked ? '&listedActions=' + document.querySelector('#listedActions').checked : '';
-                    var listedPatterns = document.querySelector('#listedPatterns') && document.querySelector('#listedPatterns').checked ? '&listedPatterns=' + document.querySelector('#listedPatterns').checked : '';
-                    var whitelistedActions = document.querySelector('#whitelistedActions') && document.querySelector('#whitelistedActions').checked ? '&whitelistedActions=' + document.querySelector('#whitelistedActions').checked : '';                
-                    var whitelistedSites = document.querySelector('#whitelistedSites') && document.querySelector('#whitelistedSites').checked ? '&whitelistedSites=' + document.querySelector('#whitelistedSites').checked : '';
-                    var whitelistedIPs = document.querySelector('#whitelistedIPs') && document.querySelector('#whitelistedIPs').checked ? '&whitelistedIPs=' + document.querySelector('#whitelistedIPs').checked : '';
-                    var search = document.querySelector('.messageSearch').value;
-                    showSpinner();
-                    xhr.send(
-                        "action=save_whitelist_parameter" +
-                        "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
-                        "&whitelistKey=" + whitelistKey +
-                        "&search=" + search +
-                        "&search_nonce=<?php echo( wp_create_nonce( "render-messages_".esc_js( $messageType ) )); ?>" +
-                        listedActions +
-                        listedPatterns +
-                        whitelistedActions +
-                        whitelistedSites +
-                        whitelistedIPs
-                    );
-                }
-            }
-
-            function insertIntoNestedObject(existingObject, inputString, value) {
-                // String in ein Array aufteilen
-                var keys = inputString.split("->");
-                
-                // Aktuelles Objekt auf das bestehende Objekt setzen
-                var currentObject = existingObject;
-
-                // Iteriere durch die Schlüssel und erstelle das verschachtelte assoziative Array
-                for (var i = 0; i < keys.length; i++) {
-                    var key = keys[i];
-                    if (i === keys.length - 1) {
-                        // Wenn wir den letzten Schlüssel erreicht haben, setze den Wert
-                        currentObject[key] = value;
-                    } else {
-                        // Andernfalls erstelle ein neues leeres Objekt, wenn der Schlüssel noch nicht existiert
-                        if (!currentObject[key]) {
-                            currentObject[key] = {};
-                        }
-                        currentObject = currentObject[key];
-                    }
-                }
-            }
-
-            function savePattern(e, messageID, buttonId) {
-                e.preventDefault();
-                var elements = document.getElementsByClassName("check_return_attribute_" + messageID);
-                var elements_values = document.getElementsByClassName("check_return_value_" + messageID);
-                var patternArray = {};
-                if (elements.length > 0) {
-                    // Hier kannst du mit den gefundenen Elementen arbeiten';
-                    for (var i = 0; i < elements.length; i++) {
-                        var element = elements[i];
-                        if(element.checked){                            
-                            var peer = document.getElementById(element.getAttribute("peer"));
-                            if(peer.checked){
-                                insertIntoNestedObject(patternArray, element.value, peer.value);
-                            }else{
-                                insertIntoNestedObject(patternArray, element.value, null);
-                            }
-                        }
-                    }
-                }
-                var arrayKeys = Object.keys(patternArray);
-                if (arrayKeys.length > 0) {
-                    var xhr = new XMLHttpRequest();
-                    xhr.open("POST", '<?php echo( admin_url( "admin-ajax.php" ) ); ?>', true);
-                    xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-
-                    xhr.onload = function() {
-                        if (xhr.status === 200) {
-                            var response = JSON.parse(xhr.responseText);
-                            if (response.success == 1) {
-                                // Den Button ausblenden
-                                //document.getElementById(buttonId).style.display = "none";
-                                showSuccess(response.data.message);
-                            } else {
-                                // Fehler beim Speichern
-                                showAlert(response.data.error_message);
-                            }
-                        }
-                        hideSpinner();
-                    };
-                    showSpinner();
-                    xhr.send(
-                        "action=save_pattern" +
-                        "&messageType=<?php echo( esc_js( $messageType ) ); ?>" +
-                        "&key=" + JSON.stringify(patternArray) +
-                        "&security_nonce=<?php echo( wp_create_nonce( "save_pattern_nonce_" . esc_js( $messageType ) )); ?>"
-                    );
-                }else{
-                    showAlert('<?php echo( __( 'Please choose the message attributes which you want to save as pattern!', 'gdpr-compliant-recaptcha-for-all-forms' ) ); ?>');
-                    function blinkElement(element, times, speed) {
-                        var count = 0;
-                        var interval = setInterval(function () {
-                            element.style.visibility = (element.style.visibility === 'hidden') ? 'visible' : 'hidden';
-
-                            if (++count === times * 2) {
-                                clearInterval(interval);
-                            }
-                        }, speed);
-                    }
-                    // Iterate through the elements and set the background color to red
-                    for (var i = 0; i < elements.length; i++) {
-                        blinkElement(elements[i], 2, 500);
-                        elements[i].style.boxShadow = "0 0 10px lightcoral";
-                    }
-                    for (var i = 0; i < elements_values.length; i++) {
-                        blinkElement(elements_values[i], 2, 500);
-                        elements_values[i].style.boxShadow = "0 0 10px lightcoral";
-                    }
-                }
-            }
-
-        </script>
-        <?php
-    }
-
-    public function render_message() {
-        $message_type;
-        $message_id;
-        $message_nonce;
-        if ( ! ( 
-                isset( $_POST[ 'messageID' ] )
-                && isset( $_POST[ 'messageType' ] )
-                && isset( $_POST[ 'message_nonce' ] )
-                ) 
-        ){
-            $array_result = array(
-                'success' => 0,
-                'error_message' => __( 'Render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json($array_result);
-            exit;
-        }else{
-            $message_type = filter_var( $_POST[ 'messageType' ], FILTER_SANITIZE_NUMBER_INT );
-            $message_id = filter_var( $_POST[ 'messageID' ], FILTER_SANITIZE_NUMBER_INT );
-            $message_nonce = filter_var( $_POST[ 'message_nonce' ], FILTER_UNSAFE_RAW );
-            if( ! wp_verify_nonce( $message_nonce, 'get-detail-'.$message_id.$message_type ) ){
-                $array_result = array(
-                    'success' => 0,
-                    'error_message' => __( 'Render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-                );
-                wp_send_json( $array_result );
-                exit;
-            }
-        }
-        $details = $this->get_message_details( $message_id, $message_type );
-        $rgm_ajax = false;
-        if( isset( $details[ 0 ] ) )
-            $rgm_ajax = esc_attr( $details[ 0 ]->rgm_ajax );
-        $html_details ='
+class Message_Page {
+
+	// Die zwei ausgelagerten Haelften dieser Klasse (Welle 3, PLAN-DATEIGROESSE.md).
+	// Traits statt zweiter Klassen, damit jede `array( $this, ... )`-Registrierung im
+	// Konstruktor und jeder Zugriff auf die privaten Listen-Caches unveraendert bleibt.
+	use Message_Actions;
+	use Message_Gibberish;
+	use Message_Script_Data;
+	use Message_List;
+
+	private $listed_actions    = null;
+	private $listed_patterns   = null;
+	private $whitelisted_sites = null;
+	private $whitelisted_ips   = null;
+	private $hidden_actions    = null;
+	private $hidden_patterns   = null;
+
+	/** Constructor of the class
+	 */
+	public function __construct() {
+		add_action( 'init', array( $this, 'run' ) );
+		add_action( 'wp_ajax_render_messages', array( $this, 'render_messages' ) );
+		add_action( 'wp_ajax_render_message', array( $this, 'render_message' ) );
+		add_action( 'wp_ajax_change_message_type', array( $this, 'change_message_type' ) );
+		add_action( 'wp_ajax_delete_message', array( $this, 'delete_message' ) );
+		add_action( 'wp_ajax_save_list_parameter', array( $this, 'save_list_parameter_callback' ) );
+		add_action( 'wp_ajax_save_pattern', array( $this, 'save_pattern_callback' ) );
+		add_action( 'wp_ajax_gdpr_block_value', array( $this, 'block_value_callback' ) );
+		add_action( 'wp_ajax_gdpr_monitor_route', array( $this, 'monitor_route_callback' ) );
+		add_action( 'wp_ajax_gdpr_gibberish_field', array( $this, 'gibberish_field_callback' ) );
+	}
+
+
+	/** Wenn the plugin is run
+	 */
+	public function run() {
+		add_action( 'admin_init', array( $this, 'admin_init' ) );
+		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
+	}
+
+	/** Initialize the admin area*/
+	public function admin_init() {
+		//Registers the stly for the message_page but don't enqueue it yet
+		wp_register_style( 'messagePageStyle', plugins_url( '/css/style_message_page.css', __DIR__ ), array(), '1.0.2' );
+	}
+
+	/** Add the admin menu for messages
+	 *
+	 */
+	public function admin_menu() {
+		$main_menu_entry     = __( 'ReCaptcha GDPR Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
+		$messages_menu_entry = __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' );
+		$spam_menu_entry     = __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' );
+		$trash_menu_entry    = __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' );
+		$analyse_menu_entry  = __( 'Analytic Box', 'gdpr-compliant-recaptcha-for-all-forms' );
+
+		$messages_count = Option::get_rows( '', 1 );
+		$spam_count     = Option::get_rows( '', 2 );
+		$trash_count    = Option::get_rows( '', 3 );
+		$analyse_count  = Option::get_rows( '', 4 );
+		$overall_count  = $messages_count + $spam_count + $trash_count + $analyse_count;
+
+		// phpcs:ignore Universal.Operators.StrictComparisons.LooseNotEqual -- get_option() may return the stored value as a string ("-1") or int; loose comparison is intentional to keep existing behavior.
+		if ( get_option( Option::POW_MENU_POSITION ) != -1 ) {
+
+			$page = add_menu_page(
+				$main_menu_entry,
+				$main_menu_entry . $this->entry_counter( $overall_count ),
+				'manage_options',
+				Option::PREFIX . 'messages',
+				array( $this, 'message_page' ),
+				'dashicons-email-alt2',
+				get_option( Option::POW_MENU_POSITION ) ? get_option( Option::POW_MENU_POSITION ) : 0
+			);
+			add_action( "admin_print_styles-{$page}", array( $this, 'message_page_styles' ) );
+
+			$page = add_submenu_page(
+				Option::PREFIX . 'messages',
+				$messages_menu_entry,
+				$messages_menu_entry . $this->entry_counter( $messages_count ),
+				'manage_options',
+				Option::PREFIX . 'messages',
+				array( $this, 'message_page' )
+			);
+			add_action( "admin_print_styles-{$page}", array( $this, 'message_page_styles' ) );
+
+			$page = add_submenu_page(
+				Option::PREFIX . 'messages',
+				$spam_menu_entry,
+				$spam_menu_entry . $this->entry_counter( $spam_count ),
+				'manage_options',
+				Option::PREFIX . 'spam',
+				array( $this, 'spam_page' )
+			);
+			add_action( "admin_print_styles-{$page}", array( $this, 'message_page_styles' ) );
+
+			$page = add_submenu_page(
+				Option::PREFIX . 'messages',
+				$trash_menu_entry,
+				$trash_menu_entry . $this->entry_counter( $trash_count ),
+				'manage_options',
+				Option::PREFIX . 'trash',
+				array( $this, 'trash_page' )
+			);
+			add_action( "admin_print_styles-{$page}", array( $this, 'message_page_styles' ) );
+
+			$page = add_submenu_page(
+				Option::PREFIX . 'messages',
+				$analyse_menu_entry,
+				$analyse_menu_entry . $this->entry_counter( $analyse_count ),
+				'manage_options',
+				Option::PREFIX . 'analyse',
+				array( $this, 'analyse_page' )
+			);
+			add_action( "admin_print_styles-{$page}", array( $this, 'message_page_styles' ) );
+
+		}
+	}
+
+	/** Renders the bubble counter for a menu entry */
+	private function entry_counter( $counter ) {
+		return '<span class="update-plugins count-' . $counter . '"><span class="plugin-count">' . $counter . '</span></span>';
+	}
+
+	/**Add style only for message page */
+	public function message_page_styles() {
+		wp_enqueue_style( 'messagePageStyle' );
+	}
+
+	/*Initialize message_page*/
+	public function message_page() {
+		$this->render_message_page( 1 );
+	}
+
+	/*Initialize spam_page*/
+	public function spam_page() {
+		$this->render_message_page( 2 );
+	}
+
+	/*Initialize trash_page*/
+	public function trash_page() {
+		$this->render_message_page( 3 );
+	}
+
+	/*Initialize analyse_page*/
+	public function analyse_page() {
+		$this->render_message_page( 4 );
+	}
+
+	/** Add the page for saved messages */
+	public function render_message_page( $message_type ) {
+		$titles = array(
+			1 => __( 'Messages', 'gdpr-compliant-recaptcha-for-all-forms' ),
+			2 => __( 'Spam', 'gdpr-compliant-recaptcha-for-all-forms' ),
+			3 => __( 'Trash', 'gdpr-compliant-recaptcha-for-all-forms' ),
+			4 => __( 'Analytic Box', 'gdpr-compliant-recaptcha-for-all-forms' ),
+		);
+		$search = null;
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- capability-gated admin page load (manage_options); read-only display filter, no state change.
+		if ( array_key_exists( 'search', $_POST ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- see above; sanitized read of the search term for listing only.
+			$search = sanitize_text_field( wp_unslash( $_POST['search'] ) );
+		}
+		$rows = Option::get_rows( $search, $message_type );
+		$this->show_evaluation_request( $message_type, $rows );
+		?>
+		<h1><?php echo esc_html( $titles[ $message_type ] ); ?></h1>
+		<div class="centered-spinner" hidden>
+				<center>
+					<strong><?php esc_html_e( 'Loading', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>...</strong><br><br>
+					<img src="/wp-includes/js/tinymce/skins/lightgray/img/loader.gif" alt="<?php esc_attr_e( 'Loading', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>">
+				</center>
+		</div>
+		<?php
+		if ( 4 === $message_type ) {
+			?>
+			<div class="filter">
+				<div class="filter_head">
+					<label>    
+					<h3>Filters</h3>
+					Show messages that are already in scope of specific rules</label>
+				</div><br>
+				<div class="filter_checkboxes">
+					<label>
+						<input type="checkbox" id="listedActions" onchange="messageSearch(1);">
+						<?php
+						/* translators: %s: emoji icon markup representing the filter. */
+						echo wp_kses_post( sprintf( __( 'Explicit actions %s', 'gdpr-compliant-recaptcha-for-all-forms' ), '<label style="font-size: 30px;"><b>⚙️✔️</b></label>' ) );
+						?>
+					</label>
+					<label>
+						<input type="checkbox" id="listedPatterns" onchange="messageSearch(1);">
+						<?php
+						/* translators: %s: emoji icon markup representing the filter. */
+						echo wp_kses_post( sprintf( __( 'Explicit patterns %s', 'gdpr-compliant-recaptcha-for-all-forms' ), '<label style="font-size: 30px;"><b>🔍✔️</b></label>' ) );
+						?>
+					</label>
+					<label>
+						<input type="checkbox" id="whitelistedSites" onchange="messageSearch(1);">
+						<?php
+						/* translators: %s: emoji icon markup representing the filter. */
+						echo wp_kses_post( sprintf( __( 'Whitelisted sites %s', 'gdpr-compliant-recaptcha-for-all-forms' ), '<label style="font-size: 30px;"><b>📄</b></label>' ) );
+						?>
+					</label>
+					<label>
+						<input type="checkbox" id="whitelistedIPs" onchange="messageSearch(1);">
+						<?php
+						/* translators: %s: emoji icon markup representing the filter. */
+						echo wp_kses_post( sprintf( __( 'Whitelisted IPs %s', 'gdpr-compliant-recaptcha-for-all-forms' ), '<label style="font-size: 30px;"><b>🌐</b></label>' ) );
+						?>
+					</label>
+					<label>
+						<input type="checkbox" id="hiddenActions" onchange="messageSearch(1);">
+						<?php
+						/* translators: %s: emoji icon markup representing the filter. */
+						echo wp_kses_post( sprintf( __( 'Hidden actions %s', 'gdpr-compliant-recaptcha-for-all-forms' ), '<label style="font-size: 30px;"><b>⚙️🚫</b></label>' ) );
+						?>
+					</label>
+					<label>
+						<input type="checkbox" id="hiddenPatterns" onchange="messageSearch(1);">
+						<?php
+						/* translators: %s: emoji icon markup representing the filter. */
+						echo wp_kses_post( sprintf( __( 'Hidden patterns %s', 'gdpr-compliant-recaptcha-for-all-forms' ), '<label style="font-size: 30px;"><b>🔍🚫</b></label>' ) );
+						?>
+					</label>
+					<br>
+				</div>
+			</div><br>
+			<?php
+		}
+		?>
+		<div class="action_bar">
+			<?php $this->get_action_bar( $message_type ); ?>
+		</div>
+		<div class = "paginator"></div>
+		<br><div id="results"></div><br>
+		<div class = "paginator"></div>
+		<?php
+		wp_enqueue_script(
+			'gdpr-recaptcha-messages',
+			plugins_url( '/scripts/recaptcha-gdpr-messages.js', __DIR__ ),
+			array(),
+			RCM_Main::VERSION,
+			true
+		);
+		wp_localize_script( 'gdpr-recaptcha-messages', 'gdprMsg', self::script_data( $message_type, $titles ) );
+		// The one-click actions (saveListParameter/savePattern/blockValue/monitorRoute/
+		// toggleGibberishField/treatAsCredential), split out to keep the file under its size cap.
+		// Depends on the script above so it loads after it and can use `gdprMsg` plus its
+		// helpers (showSpinner/hideSpinner/showAlert/showSuccess/collectFilters).
+		wp_enqueue_script(
+			'gdpr-recaptcha-message-actions',
+			plugins_url( '/scripts/recaptcha-gdpr-message-actions.js', __DIR__ ),
+			array( 'gdpr-recaptcha-messages' ),
+			RCM_Main::VERSION,
+			true
+		);
+	}
+
+	public function render_message() {
+		$message_type;
+		$message_id;
+		$message_nonce;
+		if ( ! (
+				isset( $_POST['messageID'] )
+				&& isset( $_POST['messageType'] )
+				&& isset( $_POST['message_nonce'] )
+				)
+		) {
+			$array_result = array(
+				'success'       => 0,
+				'error_message' => __( 'Render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' ),
+			);
+			wp_send_json( $array_result );
+			exit;
+		} else {
+			$message_type  = filter_var( $_POST['messageType'], FILTER_SANITIZE_NUMBER_INT );
+			$message_id    = filter_var( $_POST['messageID'], FILTER_SANITIZE_NUMBER_INT );
+			$message_nonce = filter_var( $_POST['message_nonce'], FILTER_UNSAFE_RAW );
+			if ( ! current_user_can( 'manage_options' ) || ! wp_verify_nonce( $message_nonce, 'get-detail-' . $message_id . $message_type ) ) {
+				$array_result = array(
+					'success'       => 0,
+					'error_message' => __( 'Render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' ),
+				);
+				wp_send_json( $array_result );
+				exit;
+			}
+		}
+		$details  = $this->get_message_details( $message_id, $message_type );
+		$rgm_ajax = false;
+		if ( isset( $details[0] ) ) {
+			$rgm_ajax = esc_attr( $details[0]->rgm_ajax );
+		}
+		// Classification reason (technical row `_gdpr_reason`, written by
+		// Stamp::save_message() for spam-classified messages only). It is rendered once,
+		// as a labelled badge above the table — so the raw row is skipped in the loop
+		// below. Deliberately a carve-out for this one attribute: every other technical
+		// field (from_site/post_on_site/is_ajax, the type-4 analysis fields) keeps
+		// rendering as a plain row exactly as before.
+		$reason_value = null;
+		foreach ( $details as $detail ) {
+			if ( '_gdpr_reason' === $detail->rgd_attribute ) {
+				$reason_value = (string) $detail->rgd_value;
+				break;
+			}
+		}
+
+		// REST route this submission targeted (technical row `_gdpr_route`, written by
+		// Stamp::save_message()). Same carve-out as the reason
+		// badge above: pulled out and rendered once with a one-click "Monitor this route"
+		// button, the raw row is skipped in the loop below. Present on BOTH type-4
+		// analysis rows and normally classified messages — analysis mode is precisely
+		// how an admin discovers a REST route worth monitoring.
+		$route_value = null;
+		foreach ( $details as $detail ) {
+			if ( '_gdpr_route' === $detail->rgd_attribute ) {
+				$route_value = (string) $detail->rgd_value;
+				break;
+			}
+		}
+
+		// Gibberish scoring components (technical row `_gdpr_scoring`, written by
+		// Stamp::save_message() for non-spam messages only — it never coexists with
+		// `_gdpr_reason`). Same carve-out as the reason/route lines above: rendered
+		// once as a labelled line, the raw row is skipped in the loop below. Purpose:
+		// today there is no way to see WHY a message was NOT flagged.
+		$scoring_value = null;
+		foreach ( $details as $detail ) {
+			if ( '_gdpr_scoring' === $detail->rgd_attribute ) {
+				$scoring_value = (string) $detail->rgd_value;
+				break;
+			}
+		}
+
+		// What the stamp table held while a "no proof of work" verdict was made (technical
+		// row `_gdpr_pow_probe`, written by Stamp::save_message() only for those verdicts).
+		// Same carve-out as the three lines above: rendered once as a labelled line, raw
+		// row skipped in the loop below. This is THE line to ask a reporter for — the
+		// reason names the path that failed, this names the evidence.
+		$probe_value = null;
+		foreach ( $details as $detail ) {
+			if ( '_gdpr_pow_probe' === $detail->rgd_attribute ) {
+				$probe_value = (string) $detail->rgd_value;
+				break;
+			}
+		}
+
+		// A spam verdict on an unarmed risk request (technical row `_gdpr_not_enforced`,
+		// Stamp_Risk): it was recorded, NOT blocked — the reason line must not say
+		// "Blocked", or the operator reads a refused order that actually went through.
+		$not_enforced = null;
+		foreach ( $details as $detail ) {
+			if ( '_gdpr_not_enforced' === $detail->rgd_attribute ) {
+				$not_enforced = (string) $detail->rgd_value;
+				break;
+			}
+		}
+
+		$html_details = '';
+		if ( null !== $reason_value ) {
+			$html_details .= '<p class="gdpr-reason-line">'
+				. ( null === $not_enforced
+					? esc_html__( 'Blocked because:', 'gdpr-compliant-recaptcha-for-all-forms' )
+					: esc_html__( 'Classified as spam because:', 'gdpr-compliant-recaptcha-for-all-forms' ) )
+				. ' <span class="gdpr-reason-badge">'
+				. esc_html( Classification_Reason::label( $reason_value ) )
+				. '</span></p>';
+			if ( null !== $not_enforced ) {
+				$html_details .= '<p class="gdpr-reason-detail"><span class="gdpr-reason-badge">'
+					. esc_html__( 'Not blocked', 'gdpr-compliant-recaptcha-for-all-forms' )
+					. '</span> '
+					. esc_html(
+						Risk_Signatures::REGISTRATION === $not_enforced
+							? __( 'This registration went through: blocking on registration forms is off (Settings, Spam Processing).', 'gdpr-compliant-recaptcha-for-all-forms' )
+							: __( 'This checkout went through: blocking on checkout and donation forms is off (Settings, Spam Processing).', 'gdpr-compliant-recaptcha-for-all-forms' )
+					)
+					. '</p>';
+			}
+
+			// THE CAUSE, not just the kind. Four different failures share the label
+			// "No proof of work", and the badge alone cannot tell a blocked bot from a
+			// caching layer breaking the handshake for every real visitor. The detail was
+			// recorded in `_gdpr_reason` all along — it was simply never shown, because
+			// label() strips everything after the colon. Rendering it here changes no
+			// stored value and no corpus label; it only stops the one datum that settles a
+			// diagnosis from sitting invisibly in the database.
+			$reason_detail = Classification_Reason::detail_label( $reason_value );
+			if ( '' !== $reason_detail ) {
+				$html_details .= '<p class="gdpr-reason-detail">'
+					. esc_html( $reason_detail )
+					. '</p>';
+			}
+
+			// The bridge between where the problem is SEEN and where it can be
+			// ANSWERED. Someone whose forms are being flagged lives on this screen, not
+			// in the settings; without this line the self-test is a feature they have to
+			// already know about. Only offered for the "No proof of work" family, which
+			// is what the test actually diagnoses.
+			if ( Classification_Reason::CODE_NO_POW === Classification_Reason::code( $reason_value ) ) {
+				$html_details .= '<p class="gdpr-reason-action">'
+					. '<a href="' . esc_url( admin_url( 'options-general.php' ) . '?page=' . Option::PREFIX . 'options#gdpr-self-test' ) . '">'
+					. esc_html__( 'Run the self-test', 'gdpr-compliant-recaptcha-for-all-forms' )
+					. '</a> '
+					. esc_html__( '— it performs this same check against your own site and says in one sentence what is wrong.', 'gdpr-compliant-recaptcha-for-all-forms' )
+					. '</p>';
+			}
+
+			// The same bridge for the OTHER verdict a site owner cannot act on from here.
+			// "Known spam value" means an EARLIER submission was classified as spam and put
+			// its sender values into the repeat-sender lock; everything after it is rejected
+			// without ever being judged on its own content. Was that first classification a
+			// false alarm, the sender stays blocked until the lock is released — and nothing
+			// here said where, the control being called "Repeat-sender lock" one tab over.
+			// Exactly what a 1-star review called "no way to correct it" (2026-08-18) while
+			// the button had existed for releases. Hours from the constant, never a literal.
+			if ( Classification_Reason::CODE_ECHO_LOCK === Classification_Reason::code( $reason_value ) ) {
+				$lock_hours    = (int) round( Echo_Store::TTL_SECONDS / HOUR_IN_SECONDS );
+				$html_details .= '<p class="gdpr-reason-action">'
+					. '<a href="' . esc_url( admin_url( 'options-general.php' ) . '?page=' . Option::PREFIX . 'options#gdpr-reset-echo' ) . '">'
+					. esc_html__( 'Release the held values', 'gdpr-compliant-recaptcha-for-all-forms' )
+					. '</a> '
+					. esc_html(
+						sprintf(
+							/* translators: %d: hours a value stays in the repeat-sender lock */
+							_n(
+								'— a value from an earlier spam submission blocks this sender on every form for %d hour. Release it if that earlier classification was wrong.',
+								'— a value from an earlier spam submission blocks this sender on every form for %d hours. Release it if that earlier classification was wrong.',
+								$lock_hours,
+								'gdpr-compliant-recaptcha-for-all-forms'
+							),
+							$lock_hours
+						)
+					)
+					. '</p>';
+			}
+		}
+		if ( null !== $probe_value ) {
+			$html_details .= '<p class="gdpr-probe-line">'
+				. esc_html__( 'Measured at that moment:', 'gdpr-compliant-recaptcha-for-all-forms' )
+				. ' <code>' . esc_html( $probe_value ) . '</code>'
+				. '<br><span class="gdpr-probe-hint">'
+				. esc_html__( 'Solved puzzles found for this submission\'s token and for its address, with their age in seconds and how often they had already been used. token_rows=0 together with ip_rows=0 means nothing was stored at all — quote this line when reporting the problem.', 'gdpr-compliant-recaptcha-for-all-forms' )
+				. '</span></p>';
+		}
+		if ( null !== $route_value ) {
+			$html_details .= self::route_line( (string) $route_value, $message_type );
+		}
+		if ( null !== $scoring_value ) {
+			$html_details .= '<p class="gdpr-scoring-line">'
+				. esc_html__( 'Not classified as spam. Content scoring:', 'gdpr-compliant-recaptcha-for-all-forms' )
+				. ' <code>' . esc_html( $scoring_value ) . '</code>'
+				. '</p>';
+		}
+		$html_details .= '
             <table class="widefat striped message">
                 <thead>
                     <tr class="table-header">
         ';
-        if( $message_type == 4 && ! $rgm_ajax )
-            $html_details .='<th>' . __( 'Choose<br> pattern', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>';
-        $html_details .= '<th>' . __( 'Field', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>';
-        if( $message_type == 4 && ! $rgm_ajax )
-            $html_details .='<th>' . __( 'Choose<br> pattern', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>';
-        $html_details .= '
+		// phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- $message_type is a sanitized numeric string (FILTER_SANITIZE_NUMBER_INT); loose comparison intentional.
+		if ( 4 == $message_type && ! $rgm_ajax ) {
+			$html_details .= '<th>' . __( 'Choose<br> pattern', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>';
+		}
+		$html_details .= '<th>' . __( 'Field', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>';
+		// phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- $message_type is a sanitized numeric string (FILTER_SANITIZE_NUMBER_INT); loose comparison intentional.
+		if ( 4 == $message_type && ! $rgm_ajax ) {
+			$html_details .= '<th>' . __( 'Choose<br> pattern', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>';
+		}
+		$html_details .= '
                         <th>' . __( 'Value', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</th>
                     </tr>
                 </thead>
                 <tbody>
         ';
-        //Set the details page for each message
-        foreach ( $details as $detail ) {
-            $html_details .= '<tr class="table-body">';
-            if( $message_type == 4 && ! $rgm_ajax )
-                if( $detail->rgm_posted )
-                    $html_details .= '<td class="check_returnAttribute_' . $message_id . '"> <input type="checkbox" value="' . esc_attr( $detail->rgd_attribute )  . '" onchange="document.getElementById(\'check_return_value_' . $message_id . '_' . $detail->rgd_id . '\').checked *= this.checked" name="check_return_attribute" peer="check_return_value_' . $message_id . '_' . $detail->rgd_id . '" class="check_return_attribute_' . $message_id . '" id="check_return_attribute_' . $message_id . '_' . $detail->rgd_id . '" /></td>';
-                else
-                    $html_details .= '<td class="check_returnAttribute_' . $message_id . '"> </td>';
-            $html_details .= '<td class="returnAttribute">' . esc_attr( $detail->rgd_attribute ) . ':</td>';
-            if( $message_type == 4 && ! $rgm_ajax )
-                if( $detail->rgm_posted )
-                    $html_details .= '<td class="check_returnValue_' . $message_id . '"> <input type="checkbox" value="' . esc_attr( $detail->rgd_value )  . '" onchange="document.getElementById(\'check_return_attribute_' . $message_id . '_' . $detail->rgd_id . '\').checked += this.checked " name="check_return_value" class="check_return_value_' . $message_id . '" id="check_return_value_' . $message_id . '_' . $detail->rgd_id . '" /></td>';
-                else
-                    $html_details .= '<td class="check_returnValue_' . $message_id . '"> </td>';
-            $html_details .= '<td class="returnAttribute">' . esc_attr( $detail->rgd_value ) . '</td>
+		// Own registrable domain(s), so the one-click "Block this domain" button is
+		// never offered for the site's own referrer/page URL (self-DoS guard).
+		$own_domains = Echo_Store::site_domains();
+		// Already-learned credential names, read once for the whole table (the
+		// "Treat as credential field" button is pointless on a field that is
+		// redacted already).
+		$learned_names = Credential_Learning::learned_names();
+		// Which form this message came from and which of its fields are already checked
+		// for gibberish — determined once for the whole table (see Message_Gibberish).
+		$gibberish_context = self::gibberish_context( $details );
+		//Set the details page for each message
+		foreach ( $details as $detail ) {
+			// Already shown as the badge/route/scoring line above — do not repeat as a raw row.
+			if ( '_gdpr_reason' === $detail->rgd_attribute || '_gdpr_route' === $detail->rgd_attribute
+				|| '_gdpr_scoring' === $detail->rgd_attribute || '_gdpr_pow_probe' === $detail->rgd_attribute
+				|| '_gdpr_not_enforced' === $detail->rgd_attribute ) {
+				continue;
+			}
+			$html_details .= '<tr class="table-body">';
+			// phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- $message_type is a sanitized numeric string (FILTER_SANITIZE_NUMBER_INT); loose comparison intentional.
+			if ( 4 == $message_type && ! $rgm_ajax ) {
+				if ( $detail->rgm_posted ) {
+					$html_details .= '<td class="check_returnAttribute_' . $message_id . '"> <input type="checkbox" value="' . esc_attr( $detail->rgd_attribute ) . '" onchange="document.getElementById(\'check_return_value_' . $message_id . '_' . $detail->rgd_id . '\').checked *= this.checked" name="check_return_attribute" peer="check_return_value_' . $message_id . '_' . $detail->rgd_id . '" class="check_return_attribute_' . $message_id . '" id="check_return_attribute_' . $message_id . '_' . $detail->rgd_id . '" /></td>';
+				} else {
+					$html_details .= '<td class="check_returnAttribute_' . $message_id . '"> </td>';
+				}
+			}
+			$html_details .= '<td class="returnAttribute">' . esc_attr( $detail->rgd_attribute ) . ':</td>';
+			// phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- $message_type is a sanitized numeric string (FILTER_SANITIZE_NUMBER_INT); loose comparison intentional.
+			if ( 4 == $message_type && ! $rgm_ajax ) {
+				if ( $detail->rgm_posted ) {
+					$html_details .= '<td class="check_returnValue_' . $message_id . '"> <input type="checkbox" value="' . esc_attr( $detail->rgd_value ) . '" onchange="document.getElementById(\'check_return_attribute_' . $message_id . '_' . $detail->rgd_id . '\').checked += this.checked " name="check_return_value" class="check_return_value_' . $message_id . '" id="check_return_value_' . $message_id . '_' . $detail->rgd_id . '" /></td>';
+				} else {
+					$html_details .= '<td class="check_returnValue_' . $message_id . '"> </td>';
+				}
+			}
+			$html_details .= '<td class="returnAttribute">' . esc_attr( $detail->rgd_value );
+			// One-click block buttons (BACKLOG baustein 2), only for user-posted
+			// content fields (rgm_posted) outside the analysis view — never for the
+			// technical from_site/post_on_site rows carrying the site's own URL.
+			// ($message_type is a sanitized numeric string, FILTER_SANITIZE_NUMBER_INT.)
+			if ( 4 !== (int) $message_type && $detail->rgm_posted ) {
+				$value = (string) $detail->rgd_value;
+				$email = Echo_Values::extract_email( $value );
+				if ( null !== $email ) {
+					$html_details .= ' <button type="button" class="gdpr-block-btn" data-kind="sender" data-value="' . esc_attr( $email ) . '" onclick="blockValue(this)">' . esc_html__( 'Block this sender', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</button>';
+
+					// Sender-domain wildcard rule (BACKLOG "Absender-Domain-Blockliste"):
+					// offered only when the domain behind the last @ passes the SAME
+					// check the matcher and block_value_callback() apply — otherwise the
+					// button would promise a block that can never match, or lock the
+					// operator out of the site's own domain. data-value carries the full
+					// address; the server re-extracts the domain itself.
+					$at_email            = strrpos( $email, '@' );
+					$offer_sender_domain = false !== $at_email
+						&& Echo_Values::is_blockable_sender_domain( substr( $email, $at_email + 1 ), $own_domains );
+					if ( $offer_sender_domain ) {
+						$html_details .= ' <button type="button" class="gdpr-block-btn" data-kind="sender_domain" data-value="' . esc_attr( $email ) . '" title="' . esc_attr__( 'Blocks every future submission containing an address at this domain.', 'gdpr-compliant-recaptcha-for-all-forms' ) . '" onclick="blockValue(this)">' . esc_html__( 'Block this sender\'s domain', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</button>';
+					}
+				}
+				$domain_to_block = null;
+				foreach ( Echo_Values::extract_urls( $value ) as $url ) {
+					$candidate = Echo_Values::registrable_domain( $url, $own_domains );
+					if ( null !== $candidate ) {
+						$domain_to_block = $candidate;
+						break;
+					}
+				}
+				if ( null !== $domain_to_block ) {
+					$html_details .= ' <button type="button" class="gdpr-block-btn" data-kind="domain" data-value="' . esc_attr( $domain_to_block ) . '" onclick="blockValue(this)">' . esc_html__( 'Block this domain', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</button>';
+				}
+				// Rescue path (b) of the learned credential-field list: a password
+				// sitting readable in the inbox because neither the name heuristic nor
+				// the client marker caught it. One click adds the name AND redacts
+				// this message on the spot (Credential_Learning). Offered only where
+				// it could help: names the plugin already knows are redacted anyway,
+				// and the names its own diagnostics depend on must never be redacted.
+				$segments = explode( '->', (string) $detail->rgd_attribute );
+				$leaf     = Learned_Credential_Fields::normalize_name( $segments[ count( $segments ) - 1 ] );
+				if ( null !== $leaf
+					&& ! Credential_Fields::is_password_path( (string) $detail->rgd_attribute )
+					&& ! Learned_Credential_Fields::is_diagnostic_name( $leaf )
+					&& ! in_array( $leaf, $learned_names, true )
+				) {
+					$html_details .= ' <button type="button" class="gdpr-credential-btn" data-attribute="' . esc_attr( $detail->rgd_attribute ) . '" data-message="' . esc_attr( $message_id ) . '" onclick="treatAsCredential(this)">' . esc_html__( 'Treat as credential field', 'gdpr-compliant-recaptcha-for-all-forms' ) . '</button>';
+				}
+			}
+			// Deliberately OUTSIDE the block above, which excludes the analysis view: a
+			// form that has never produced spam has no message in the inbox, so the
+			// analysis view is the ONLY place its field names are ever visible — and
+			// picking a field there is exactly the intended way to set this up before
+			// the first spam arrives. Still user-posted rows only.
+			if ( $detail->rgm_posted ) {
+				$html_details .= self::gibberish_button( (string) $detail->rgd_attribute, $gibberish_context );
+			}
+			$html_details .= '</td>
                 </tr>';
-        }
-        $html_details .= '</tbody></table>';
-        $array_result = array(
-            'success' => 1,
-            'result' => $html_details
-        );
+		}
+		$html_details .= '</tbody></table>' . self::gibberish_notice( $gibberish_context );
+		$array_result  = array(
+			'success' => 1,
+			'result'  => $html_details,
+		);
 
-        wp_send_json( $array_result );
-    }
-
-    /** List Ajax-Action*/
-    function save_list_parameter_callback() {
-
-        // Überprüfen der Sicherheitsnonce
-        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-        $security_nonce = filter_var( $_POST[ 'security_nonce' ], FILTER_UNSAFE_RAW );
-
-        if ( ! wp_verify_nonce( $security_nonce, 'save_list_nonce_' . $message_type ) ) {
-            $array_result = array(
-                'error_message' => __( 'Unauthorized request!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json_error( $array_result );
-            exit;
-        }
-    
-        // Get whitelisting parameters
-        $list_key = sanitize_text_field( $_POST[ 'listKey' ] );
-    
-        $existing_option = get_option( Option::POW_EXPLICIT_ACTION );
-        $existing_lines = preg_split( "/\r\n|\n|\r/", $existing_option );
-    
-        // Check, whether the listing-parameter already exists
-        if ( ! in_array( $list_key, $existing_lines ) ) {
-            // If not add the new parameter
-            $existing_lines[] = $list_key;
-    
-            // Transform to String again
-            $updated_option = implode( "\n", $existing_lines );
-    
-            // Save the option
-            update_option( Option::POW_EXPLICIT_ACTION, $updated_option );
-    
-            // Erfolgsmeldung zurückgeben
-            wp_send_json_success( array( 'message' => __( 'Ajax-action successfully listed.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
-        } else {
-            // Whitelisting parametert already in place
-            wp_send_json_error( array( 'error_message' => __( 'Ajax-action already listed.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
-        }
-    
-        exit;
-    }
-
-    /** Whitelist Ajax-Action*/
-    function save_whitelist_parameter_callback() {
-
-        // Überprüfen der Sicherheitsnonce
-        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-        $search_nonce = filter_var( $_POST[ 'search_nonce' ], FILTER_UNSAFE_RAW );
-
-        if ( ! wp_verify_nonce( $search_nonce, 'render-messages_' . $message_type ) ) {
-            $array_result = array(
-                'error_message' => __( 'Unauthorized request!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json_error( $array_result );
-            exit;
-        }
-    
-        // Get whitelisting parameters
-        $whitelist_key = sanitize_text_field( $_POST[ 'whitelistKey' ] );
-    
-        $existing_option = get_option( Option::POW_ACTION_WHITELIST );
-        $existing_lines = preg_split( "/\r\n|\n|\r/", $existing_option );
-    
-        // Check, whether the whitelisting-parameter already exists
-        if ( ! in_array( $whitelist_key, $existing_lines ) ) {
-            // If not add the new parameter
-            $existing_lines[] = $whitelist_key;
-    
-            // Transform to String again
-            $updated_option = implode( "\n", $existing_lines );
-    
-            // Save the option
-            update_option( Option::POW_ACTION_WHITELIST, $updated_option );
-
-        }
-
-        $this->render_messages();
-
-    }
-
-    /** Whitelist Ajax-Action*/
-    function save_pattern_callback() {
-
-        // Check security nonce
-        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-        $security_nonce = filter_var( $_POST[ 'security_nonce' ], FILTER_UNSAFE_RAW );
-
-        if ( ! wp_verify_nonce( $security_nonce, 'save_pattern_nonce_' . $message_type ) ) {
-            $array_result = array(
-                'error_message' => __( 'Unauthorized request!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json_error( $array_result );
-            exit;
-        }
-    
-        // Get whitelisting parameters
-        $pattern = stripslashes( sanitize_text_field( $_POST[ 'key' ] ) );
-    
-        $existing_option = get_option( Option::POW_PARAMETER_PATTERN );
-        $existing_lines = preg_split( "/\r\n|\n|\r/", $existing_option );
-    
-        // Check, whether the whitelisting-parameter already exists
-        if ( ! in_array( $pattern, $existing_lines ) ) {
-            // If not add the new parameter
-            $existing_lines[] = $pattern;
-    
-            // Transform to String again
-            $updated_option = implode( "\n", $existing_lines );
-    
-            // Save the option
-            update_option( Option::POW_PARAMETER_PATTERN, $updated_option );
-    
-            // Erfolgsmeldung zurückgeben
-            wp_send_json_success( array( 'message' => __( 'Pattern added successfully.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
-        } else {
-            // Pattern already in place
-            wp_send_json_error( array( 'error_message' => __( 'Pattern already exists.', 'gdpr-compliant-recaptcha-for-all-forms' ) ) );
-        }
-    
-        exit;
-    }
-
-    /** Add the page for saved messages */
-    public function render_messages() {
-        
-        $search;
-        $message_type;
-        $search_nonce;
-        if ( ! ( 
-                isset( $_POST[ 'search' ] ) 
-                && isset( $_POST[ 'messageType' ] )
-                && isset( $_POST[ 'search_nonce' ] )
-                ) 
-            ){
-            $array_result = array(
-                'success' => 0,
-                'error_message' => __( 'Multiple render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json( $array_result );
-            exit;
-        }else{
-            
-            $this->listed_actions = isset( $_POST[ 'listedActions' ] ) ? $_POST[ 'listedActions' ] : null;
-            $this->listed_patterns = isset( $_POST[ 'listedPatterns' ] ) ? $_POST[ 'listedPatterns' ] : null ;
-            $this->whitelisted_actions = isset( $_POST[ 'whitelistedActions' ] ) ? $_POST[ 'whitelistedActions' ] : null;
-            $this->whitelisted_sites = isset( $_POST[ 'whitelistedSites' ] ) ? $_POST[ 'whitelistedSites' ] : null ;
-            $this->whitelisted_ips = isset( $_POST[ 'whitelistedIPs' ] ) ? $_POST[ 'whitelistedIPs' ] : null ;
-            $search = filter_var( $_POST[ 'search' ], FILTER_UNSAFE_RAW );
-            $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-            $search_nonce = filter_var( $_POST[ 'search_nonce' ], FILTER_UNSAFE_RAW );
-            if( ! wp_verify_nonce( $search_nonce, 'render-messages_' . $message_type ) ){
-                $array_result = array(
-                    'success' => 0,
-                    'error_message' => __( 'Multiple render action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-                );
-                wp_send_json( $array_result );
-                exit;
-            }
-        }
-
-        $rows = Option::get_rows( $search , $message_type );
-        $per_page = 25;
-        $pages = ceil( $rows / $per_page );
-
-        $page = 1;
-        if( isset( $_POST[ 'page' ] ) ){
-            $page_raw = filter_var( $_POST[ 'page' ], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE );
-            if( $pages >= $page_raw && $page_raw > 0 ){
-                $page = $page_raw;
-            }
-        }
-
-        $start = ( $page - 1 ) * $per_page;
-        $messages = $this->get_messages( $search, $message_type, $start, $per_page );
-
-        $html = "";
-        $paginator = $this->get_paginator( $rows, $page, $pages );
-        $count = 0;
-
-        foreach ( $messages as $message ) {
-            
-            $rgm_id = esc_attr( $message->rgm_id );
-            $rgm_title = esc_attr( $message->rgm_title );
-            $rgm_date = esc_attr( $message->rgm_date );
-            $rgm_ajax = esc_attr( $message->rgm_ajax );
-            $rgm_action = esc_attr( $message->rgm_action );
-            $rgm_ip = esc_attr( $message->rgm_ip );
-            $rgm_site = esc_attr( $message->rgm_site );
-
-            $explicit_mode = get_option( Option::POW_EXPLICIT_MODE );
-
-            $existing_actions_list = get_option( Option::POW_EXPLICIT_ACTION );
-            $existing_actions_lines = preg_split( "/\r\n|\n|\r/", $existing_actions_list );
-            $existing_patterns_list = get_option( Option::POW_PARAMETER_PATTERN );
-            $existing_patterns_lines = preg_split( "/\r\n|\n|\r/", $existing_patterns_list );
-            $message_details = $this->get_message_details( $rgm_id, $message_type );
-            $message_details_array = Option::convertToJsonObject( $message_details, 'rgd_attribute', 'rgd_value' );
-            $pattern_listed = false;
-            foreach( $existing_patterns_lines as $existing_pattern ){
-                if( $existing_pattern ){
-                    $pattern_listed = Option::compareJSONObjects( json_decode( $existing_pattern, true ), $message_details_array, true );
-                    if( $pattern_listed )
-                        break;
-                }
-            }
-            $existing_whitelist_actions_list = get_option( Option::POW_ACTION_WHITELIST );
-            $existing_whitelist_actions_lines = preg_split( "/\r\n|\n|\r/", $existing_whitelist_actions_list );
-            $existing_whitelist_sites_list = get_option( Option::POW_SITE_WHITELIST );
-            $existing_whitelist_sites_lines = preg_split( "/\r\n|\n|\r/", $existing_whitelist_sites_list );
-            $existing_whitelist_ips_list = get_option( Option::POW_IP_WHITELIST );
-            $existing_whitelist_ips_lines = preg_split( "/\r\n|\n|\r/", $existing_whitelist_ips_list );
-            $existing_whitelist_ips_lines = array_map( [ 'VENDOR\RECAPTCHA_GDPR_COMPLIANT\Option', 'hash_Values' ], $existing_whitelist_ips_lines );
-
-            // Check, whether the whitelisting-parameter already exists
-            $action_listed = in_array( $rgm_action, $existing_actions_lines );
-            $action_whitelisted = in_array( trim( $rgm_action ), array_map('trim', $existing_whitelist_actions_lines ), true );
-            $site_whitelisted = in_array( $rgm_site, $existing_whitelist_sites_lines );
-            $ip_whitelisted = in_array( $rgm_ip, $existing_whitelist_ips_lines );
-            if( 
-                $message_type != 4
-                || (
-                    ( $explicit_mode && ( ( $action_listed && $this->listed_actions ) || ( $pattern_listed && $this->listed_patterns ) || ! ( $action_listed || $pattern_listed ) ) )
-                    || ( ! $explicit_mode && ( ( $action_whitelisted && $this->whitelisted_actions ) || ( $site_whitelisted && $this->whitelisted_sites ) || ( $ip_whitelisted && $this->whitelisted_ips ) || ! ( $action_whitelisted || $site_whitelisted || $ip_whitelisted ) ) )
-                )
-            ){
-                $html.= '
-                    <table id="resultTable">
-                    <col style="width:40px">
-                    <tr>
-                    <td class="check_message_col"> <input type="checkbox" name="check_message" class="check_message" id="check_message_'.$rgm_id.'" /></td>
-                    <td><button class="akkordeonButton" id="akkordeonButton_'.$rgm_id.'">
-                                '.$rgm_date.' '.$rgm_title.'
-                    </button>
-                    <div class="akkordeonEinheit">
-                        <div id="messageDetails'.$rgm_id.'">
-                        </div>
-                        <input type="hidden" name="messageNonce" id="messageNonce'.$rgm_id.'" value="'.wp_create_nonce( 'get-detail-'.$rgm_id.$message_type ).'" />
-                ';
-                $html.= '<table><th>';
-                if (  $message_type != 1 && $message_type != 4 ){
-                    $html.= '
-                            <td>
-                            <form id="messageForm'.$rgm_id.'" onSubmit="moveMessage( event, \'messageForm\', '.$rgm_id.', 1 );">
-                                <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                                <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'1' ).'" />
-                                <input type="submit" class="trashButton button-secondary" id="trashButton" name="trashButton" value="'.__( 'Move to Messages', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
-                            </form>
-                            </td>
-                    ';
-                }
-                if (  $message_type != 2 && $message_type != 4 ){
-                    $html.= '
-                            <td>
-                            <form id="spamForm'.$rgm_id.'" onSubmit="moveMessage( event, \'spamForm\', '.$rgm_id.', 2 );">
-                                <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                                <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'2' ).'" />
-                                <input type="submit" class="trashButton button-secondary" id="trashButton" name="trashButton" value="'.__( 'Move to Spam', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
-                            </form>
-                            </td>
-                    ';
-                }
-                if ( $message_type != 3 && $message_type != 4 ){
-                    $html.= '
-                            <td>
-                            <form id="trashForm'.$rgm_id.'" onSubmit="moveMessage( event, \'trashForm\', '.$rgm_id.', 3 );">
-                                <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                                <input type="hidden" name="moveNonce" id="moveNonce" value="'.wp_create_nonce( 'move-message-'.$rgm_id.$message_type.'3' ).'" />
-                                <input type="submit" class="trashButton button-secondary" id="trashButton" name="trashButton" value="'.__( 'Move to Trash', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
-                            </form>
-                            </td>
-                    ';
-                }
-                if ( $rgm_ajax && $rgm_action && ! $action_whitelisted ){
-                    $html.= '
-                        <td>
-                        <form id="whitelistForm'.$rgm_id.'" onSubmit="saveWhitelistParameter(event, \''.$rgm_action.'\', \'block_Button_' . $rgm_id . '\');">
-                            <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                            <input type="submit" id="block_Button_' . $rgm_id . '" class="blockButton button-primary" name="blockButton" value="'.__('Whitelist type of submission', 'gdpr-compliant-recaptcha-for-all-forms').'" />
-                        </form>
-                        </td>
-                    ';
-                }
-                if ( $rgm_ajax && $rgm_action && $explicit_mode && ! $action_listed ){
-                    $html.= '
-                        <td>
-                        <form id="whiteList'.$rgm_id.'" onSubmit="saveListParameter(event, \''.$rgm_action.'\', \'list_Button_' . $rgm_id . '\');">
-                            <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                            <input type="submit" id="list_Button_' . $rgm_id . '" class="listButton button-primary" name="listButton" value="'.__('Enhance spam check on type of action', 'gdpr-compliant-recaptcha-for-all-forms').'" />
-                        </form>
-                        </td>
-                    ';
-                }
-                if ( $message_type == 4 && ! $rgm_ajax ){
-                    $html.= '
-                        <td>
-                        <form id="patternForm' . $rgm_id . '" onSubmit=\'savePattern(event, "' . $rgm_id . '", "pattern_Button_' . $rgm_id . '");\'>
-                            <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                            <input type="submit" id="pattern_Button_' . $rgm_id . '" class="patternButton button-primary" name="patternButton" value="'.__('Enhance spam check on type of submission', 'gdpr-compliant-recaptcha-for-all-forms').'" />
-                        </form>
-                        </td>
-                    ';
-                }
-                if ( $message_type == 3 || $message_type == 4 ){
-                    $html.= '
-                            <td>
-                            <form id="deleteForm'.$rgm_id.'" onSubmit="deleteSingleMessage( event, \'deleteForm\', '.$rgm_id.' );">
-                                <input type="hidden" name="messsageID" id="messsageID" value="'.$rgm_id.'" />
-                                <input type="hidden" name="deleteNonce" id="deleteNonce" value="'.wp_create_nonce( 'delete-message-'.$rgm_id.$message_type ).'" />
-                                <input type="submit" class="trashButton button-primary" id="trashButton" name="trashButton" value="'.__( 'Delete', 'gdpr-compliant-recaptcha-for-all-forms' ).'" />
-                            </form>
-                            </td>
-                    ';
-                }
-                $html.= '</th></table>';
-                $html.= '</div></td>
-                </tr>
-                </table>';
-            }
-        }
-        $array_result = array(
-            'success' => 1,
-            'result' => $html,
-            'paginator' => $paginator
-        );
-        
-        wp_send_json($array_result);
-
-    }
-
-    /* Show a request to evaluate the plugin if not yet shown*/
-    private function show_evaluation_request( $message_type, $rows ){
-        // Firstly check the preconditions
-        if( $message_type == 2 // Are we on the spam page for spam messages?
-            && $rows > 10 // Is the number of spam messages greater than 10?
-        ){
-
-            $review_link = '<a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/reviews/#new-post">Help us and rate it</a>';
-            $faq_link = '<a href="https://wordpress.org/support/plugin/gdpr-compliant-recaptcha-for-all-forms/">Get help in the support forum</a>';
-            $line_break = '<br>';
-            $smiley = '<span class="large-smiley">&#128578;</span>';
-            $thinking_smiley = '<span class="large-smiley">&#129300;</span>';
-            
-            $message = __('%s Happy with the plugin? %s %s %s Problems, questions, hints, improvements? %s', 'gdpr-compliant-recaptcha-for-all-forms');
-            $message_with_links = sprintf($message, $smiley, $review_link, $line_break, $thinking_smiley, $faq_link);
-
-            add_settings_error(
-                Option::PREFIX . 'options',
-                'my-plugin-success',
-                $message_with_links,
-                'info'
-            );
-            settings_errors( Option::PREFIX . 'options' );
-        }
-    }
-
-    /* Returns the action bar*/
-    private function get_action_bar( $messageType ){
-        ?>
-        <input type="checkbox" class="check_messages" />
-        <select name="messageAction" id="messageAction">
-            <option value="bulk"><?php _e( 'Bulk actions', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
-        <?php
-        if( $messageType != 1 && $messageType != 4 ){
-            ?>
-            <option value="messageForm_1"><?php _e( 'Move to Messages', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
-            <?php
-        }
-        if( $messageType != 2 && $messageType != 4 ){
-            ?>
-            <option value="spamForm_2"><?php _e( 'Move to Spam', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
-            <?php
-        }
-        if( $messageType != 3 && $messageType != 4 ){
-            ?>
-            <option value="trashForm_3"><?php _e( 'Move to Trash', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
-            <?php
-        }
-        if( $messageType == 3 || $messageType == 4 ){
-            ?>
-            <option value="deleteForm"><?php _e( 'Delete', 'gdpr-compliant-recaptcha-for-all-forms' ); ?></option>
-            <?php
-        }
-        ?>
-        </select>
-        <input type="button" class="ApplyButton button button-primary" id="ApplyButton" name="ApplyButton" value="<?php _e( 'Apply', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doMessageAction(event);" />
-        <input type="button" class="DeleteAllButton button button-primary" id="DeleteAllButton" name="DeleteAllButton" value="<?php _e( 'Delete all', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>" onClick="doDeleteAll(event);" />
-        <?php _e( 'Search', 'gdpr-compliant-recaptcha-for-all-forms' ); ?>: <input type="text" class="messageSearch" name="messageSearch" />
-        <?php
-        return;
-    }
-
-    /* Returns a paginator*/
-    private function get_paginator( $rows, $page, $pages ){
-        $html = $rows . ' ' . __( 'messages', 'gdpr-compliant-recaptcha-for-all-forms' ) . ' ';
-        $html .= '<input type="button" onClick="messageSearch(1);" value="<<" '.( $page > 1 ? '' : 'disabled ').'/>';
-        $html .= '<input type="button" onClick="messageSearch( '.( ( $page - 1 ) < 1 ? 1 : ( $page - 1 ) ) .' );" value="<" '.( $page > 1 ? '' : 'disabled ').'/>';
-        $html .= $page . ' ' . __( 'out of', 'gdpr-compliant-recaptcha-for-all-forms' ). ' ' . $pages;
-        $html .= '<input type="button" onClick="messageSearch( '.( ( $page + 1 ) > $pages ? $pages : ( $page + 1 ) ) .' );" value=">" '.( $page < $pages ? '' : 'disabled ' ).'/>';
-        $html .= '<input type="button" onClick="messageSearch('.$pages.');" value=">>" '.( $page < $pages ? '' : 'disabled ' ).'/>';
-        return $html;
-    }
-
-    /**Get all messages */
-    private function get_messages( $search, $messageType, $start, $pages ){
-        global $wpdb;
-
-        // Anfrage ausführen
-        $results = $wpdb->get_results(
-            $wpdb->prepare( "SELECT DISTINCT rgm.*
-                            FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm
-                            JOIN " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
-                              ON rgm.rgm_id = rgd.rgm_id
-                            WHERE rgm.rgm_type = %s
-                              AND ( rgd.rgd_attribute LIKE CONCAT('%',%s,'%')
-                                    OR rgd.rgd_value LIKE CONCAT('%',%s,'%')
-                                  )
-                            ORDER BY rgm.rgm_date DESC
-                            LIMIT %d, %d
-                           ", $messageType, $search, $search, $start, $pages
-            )
-        );
-
-        return $results;
-    }
-
-    /**Get all message details */
-    private function get_message_details( $messageID, $messageType ){
-        global $wpdb;
-        // Anfrage ausführen
-        $results = $wpdb->get_results(
-            $wpdb->prepare( "SELECT rgm.rgm_ajax, rgd.*
-                            FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
-                            JOIN " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm
-                              ON rgm.rgm_id = rgd.rgm_id
-                            WHERE rgd.rgm_id = %d
-                              AND rgm.rgm_type = %d
-                           ", $messageID, $messageType
-            )
-        );
-
-        return $results;
-    }
-
-    /**Delete message*/
-    public function delete_message( $messages ){
-        if ( ! ( 
-                isset( $_POST[ 'search' ] )
-                && isset( $_POST[ 'search_nonce' ] )
-                && isset( $_POST[ 'messageType' ] ) 
-                )
-            ){
-            $array_result = array(
-                'success' => 0,
-                'error_message' => __( 'Delete action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json( $array_result );
-            exit;
-        }
-
-        global $wpdb;
-        $message;
-        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-        $wpdb->query( 'START TRANSACTION' );
-        $arrayVariable = json_decode(stripslashes($_POST['messages']));
-
-        if( $arrayVariable ){
-            foreach( $arrayVariable as $raw_message ) {
-                parse_str( $raw_message, $message );
-                
-                if ( ! ( 
-                        isset( $message[ 'deleteNonce' ] )
-                        && isset( $message[ 'messsageID' ] )
-                        && wp_verify_nonce( $message[ 'deleteNonce' ], 'delete-message-'.$message[ 'messsageID' ].$message_type )
-                        )
-                ){
-                    $array_result = array(
-                        'success' => 0,
-                        'error_message' => __( 'Delete action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-                    );
-                    wp_send_json($array_result);
-                }
-                $message_id = filter_var( $message[ 'messsageID' ], FILTER_VALIDATE_INT );
-
-                // Anfrage ausführen
-                $wpdb->query(
-                    $wpdb->prepare("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
-                                    WHERE rgm_id = %d
-                                    AND rgm_type = %d
-                                ", $message_id, $message_type
-                    )
-                );
-
-                // Anfrage ausführen
-                $wpdb->query(
-                    $wpdb->prepare( "DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd
-                                    WHERE rgm_id = %d
-                                ", $message_id
-                    )
-                );
-
-            }
-        }else{
-            // Anfrage ausführen
-            $wpdb->query(
-                $wpdb->prepare("DELETE FROM " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
-                                WHERE rgm_type = %d
-                            ", $message_type
-                )
-            );
-
-            // Anfrage ausführen
-            $wpdb->query("DELETE rgd FROM " . $wpdb->prefix . "recaptcha_gdpr_details_rgd rgd
-                            LEFT JOIN " . $wpdb->prefix . "recaptcha_gdpr_message_rgm rgm ON rgd.rgm_id = rgm.rgm_id
-                            WHERE rgm.rgm_id IS NULL"
-            );
-        }
-        $wpdb->query( 'COMMIT') ;
-        $this->render_messages();
-
-    }
-
-    /**Change the type of the message 1 = clean, 2= spam, 3= trash*/
-    public function change_message_type(){
-
-        if ( ! ( 
-                isset( $_POST[ 'search' ] )
-                && isset( $_POST[ 'search_nonce' ] )
-                && isset( $_POST[ 'messageType' ] )
-                && isset( $_POST[ 'changeType' ] )
-                && isset( $_POST[ 'messages' ] )
-               ) 
-            ){
-            $array_result = array(
-                'success' => 0,
-                'error_message' => __( 'Change action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-            );
-            wp_send_json($array_result);
-            exit;
-        }
-
-        global $wpdb;
-        $message;
-        $message_type = filter_var( $_POST[ 'messageType' ], FILTER_VALIDATE_INT );
-        $change_type = filter_var( $_POST[ 'changeType' ], FILTER_VALIDATE_INT );
-        $arrayVariable = json_decode(stripslashes($_POST['messages']));
-        
-        foreach( $arrayVariable as $raw_message ) {
-            parse_str( $raw_message, $message );
-            if ( ! ( 
-                    isset( $message[ 'moveNonce' ] )
-                    && isset( $message[ 'messsageID' ] )
-                    && wp_verify_nonce( $message[ 'moveNonce' ], 'move-message-'.$message[ 'messsageID' ].$message_type.$change_type )
-                    )
-            ){
-                $array_result = array(
-                    'success' => 0,
-                    'error_message' => __( 'Change action is invalid!', 'gdpr-compliant-recaptcha-for-all-forms' )
-                );
-                wp_send_json( $array_result );
-            }
-            $message_id = filter_var( $message[ 'messsageID' ], FILTER_VALIDATE_INT );
-
-            $wpdb->query(
-                $wpdb->prepare( "UPDATE " . $wpdb->prefix . "recaptcha_gdpr_message_rgm
-                                SET rgm_type = %d
-                                WHERE rgm_id = %d
-                                  AND rgm_type = %d
-                            ", $change_type, $message_id, $message_type
-                )
-            );
-
-        }
-    
-        $this->render_messages();
-    }
-
-} 
-?>
+		wp_send_json( $array_result );
+	}
+}
